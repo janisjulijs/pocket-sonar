@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doppler motion</title>
+<meta name="theme-color" content="#06121b">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#06121b;--panel:#0d2230;--line:#1d3d50;--ink:#e6f5f8;--mute:#9bbdc6;--cyan:#3fe3f2;--hot:#ff6a3d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:720px;margin:0 auto;padding:16px 14px 56px}
+h1,h2,.big{font-family:"Chakra Petch",system-ui,sans-serif;line-height:1.05;margin:0}
+h2{font-size:22px;margin:22px 0 8px}
+p{margin:0}
+a{color:var(--cyan)}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;padding:8px 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-weight:600;cursor:pointer}
+button.go{background:var(--cyan);color:#041018;border-color:var(--cyan)}
+button.stop{border-color:var(--hot);color:var(--hot);background:var(--panel)}
+button:disabled{opacity:.45;cursor:default}
+select{min-height:44px;padding:6px 10px;border-radius:12px;border:1px solid var(--line);background:var(--panel)}
+input[type=range]{accent-color:var(--cyan);width:100%}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.mute{color:var(--mute);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+h1{font-size:34px}
+#state{font-size:13px;padding:5px 10px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+#state.live{border-color:var(--cyan);color:var(--cyan)}
+#state.hit{border-color:var(--hot);color:var(--hot)}
+.back{font-size:14px;display:inline-block;margin-bottom:6px}
+</style>
+<a class="back" href="../">← Pocket sonar</a>
+<header>
+  <h1>Doppler motion</h1>
+  <span id="state">Stopped</span>
+</header>
+
+<style>
+#stage{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--panel);transition:border-color .2s}
+#stage.hit{border-color:var(--hot)}
+.edge{padding:4px 12px;font-size:13px;color:#041018;background:var(--cyan);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.read{display:flex;align-items:end;justify-content:space-between;gap:10px;padding:14px 16px 12px;height:96px}
+.read>div:first-child{flex:1;overflow:hidden}
+.big{font-size:38px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#stage.hit .big{color:var(--hot)}
+#speed{font-family:"Chakra Petch",system-ui,sans-serif;font-size:30px;color:var(--hot);font-variant-numeric:tabular-nums;text-align:end;white-space:nowrap}
+#sub{font-size:14px;color:var(--mute);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scope{position:relative;height:min(46vh,400px);background:var(--bg);border-top:1px solid var(--line)}
+#cv{display:block;width:100%;height:100%}
+.axis{position:relative;height:40px;border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
+.axis span{position:absolute;top:2px;transform:translateX(-50%);font-variant-numeric:tabular-nums}
+.axis .side{top:19px;transform:none}
+#cover{position:absolute;inset:0;display:grid;place-items:center;padding:18px;background:#06121bee;overflow:auto}
+#cover[hidden]{display:none}
+#cover ol{margin:10px 0 0;padding-left:22px;display:grid;gap:6px;font-size:15px}
+.bar{width:min(320px,90%);height:10px;border-radius:99px;background:var(--line);margin:14px auto 10px;overflow:hidden}
+#calBar{height:100%;width:0;background:var(--cyan);transition:width .2s}
+#calBox{text-align:center}
+#calBox[hidden]{display:none}
+#calMsg{font-size:15px;color:var(--mute);max-width:34ch;margin:0 auto}
+.ctl{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;padding:12px;border-top:1px solid var(--line)}
+.ctl .row{grid-column:1/-1;display:flex;gap:8px}
+.ctl .row button{flex:1}
+.ctl label{display:grid;gap:2px;font-size:14px;color:var(--mute)}
+.ctl label.chk{display:flex;align-items:center;gap:8px;min-height:44px}
+.ctl label.chk input{width:22px;height:22px;accent-color:var(--cyan)}
+#help{margin:0 12px 12px;padding:12px;border:1px solid var(--hot);border-radius:12px}
+#help[hidden]{display:none}
+#help b{color:var(--hot)}
+</style>
+<section id="stage" aria-label="Doppler motion detector">
+  <div class="edge"><span id="toneTxt">Tone: not playing</span><span id="snrTxt">Tone heard: --</span></div>
+  <div class="read">
+    <div>
+      <div class="big" id="word">Stopped</div>
+      <p id="sub">Tap Start, then keep still while it calibrates</p>
+    </div>
+    <div id="speed" aria-live="polite"></div>
+  </div>
+  <div class="scope">
+    <canvas id="cv" aria-label="Waterfall of Doppler shifts. Newest at the top, motion toward the phone on the right"></canvas>
+    <div id="cover">
+      <div id="idleBox">
+        <b>How to set it up</b>
+        <ol>
+          <li>Put the phone on a table or shelf, bottom edge facing the doorway or hallway you want to watch.</li>
+          <li>Turn media volume up and disconnect Bluetooth audio.</li>
+          <li>Tap Start, then stay still for about 5 seconds while it calibrates.</li>
+        </ol>
+        <p class="mute" style="margin-top:10px">Range is roughly 2 to 3 m; turning the volume up helps. The tone is above most adults' hearing, but dogs, cats and some kids can hear it.</p>
+      </div>
+      <div id="calBox" hidden>
+        <b id="calHead">Calibrating</b>
+        <div class="bar"><div id="calBar"></div></div>
+        <p id="calMsg">Keep still</p>
+      </div>
+    </div>
+  </div>
+  <div class="axis" id="axis" aria-hidden="true"></div>
+  <div class="ctl">
+    <div class="row">
+      <button id="go" class="go">Start</button>
+      <button id="recal" disabled>Recalibrate</button>
+    </div>
+    <label>Sensitivity <span id="sensV" class="mute"></span>
+      <input type="range" id="sens" min="1" max="10" step="1" value="5"></label>
+    <label>Tone volume <span id="volV" class="mute"></span>
+      <input type="range" id="vol" min="0.1" max="1" step="0.05" value="0.6"></label>
+    <label>Tone
+      <select id="tone">
+        <option value="auto">Auto</option>
+        <option value="20000">20.0 kHz</option>
+        <option value="19500">19.5 kHz</option>
+        <option value="19000">19.0 kHz</option>
+        <option value="18500">18.5 kHz</option>
+        <option value="18000">18.0 kHz</option>
+      </select></label>
+    <label class="chk"><input type="checkbox" id="chime"> Chime when someone passes</label>
+  </div>
+  <div id="help" hidden><b id="helpWhat"></b><p id="helpFix" style="margin-top:4px"></p></div>
+</section>
+
+<style>
+#log{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+#log li{display:flex;justify-content:space-between;gap:10px;padding:10px 12px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+#log li:first-child{border-top:0}
+#log li b{font-weight:600}
+#log li.empty{color:var(--mute);justify-content:center}
+.logHead{display:flex;justify-content:space-between;align-items:end;gap:10px}
+.logHead button{min-height:36px;padding:4px 12px;font-size:14px}
+.how p{margin-bottom:8px;color:var(--mute)}
+</style>
+<div class="logHead"><h2>Detections <span id="count" class="mute"></span></h2><button id="clear">Clear</button></div>
+<ul id="log"></ul>
+
+<section class="how">
+  <h2>How it works</h2>
+  <p>The phone plays a steady tone around 19 kHz and listens to its own echo. Anything moving shifts the echo's pitch: up when it comes closer, down when it moves away. Walking at 1.3 m/s shifts a 19 kHz tone by about 145 Hz.</p>
+  <p>The waterfall shows that shift over time. A person walking past draws a streak on the right (coming closer) that crosses to the left (moving away). Calibration learns the room's still echo, so only moving things light up.</p>
+  <p>If the phone itself moves, the motion sensor pauses detection so you don't log yourself.</p>
+</section>
+
+<script>
+{
+const PAGE = 'https://janisjulijs.github.io/pocket-sonar/doppler/';
+
+// ---- core ----
+const SOUND = 343;
+
+function makeFFT(n) {
+  const lev = Math.log2(n), rev = new Uint32Array(n), cos = new Float64Array(n / 2), sin = new Float64Array(n / 2);
+  for (let i = 0; i < n; i++) { let r = 0; for (let b = 0; b < lev; b++) r |= ((i >> b) & 1) << (lev - 1 - b); rev[i] = r; }
+  for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / n); sin[i] = -Math.sin(2 * Math.PI * i / n); }
+  return (re, im) => {
+    for (let i = 0; i < n; i++) { const j = rev[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+    for (let size = 2; size <= n; size <<= 1) {
+      const half = size >> 1, step = n / size;
+      for (let i = 0; i < n; i += size) {
+        for (let j = i, k = 0; j < i + half; j++, k += step) {
+          const l = j + half, tr = re[l] * cos[k] - im[l] * sin[k], ti = re[l] * sin[k] + im[l] * cos[k];
+          re[l] = re[j] - tr; im[l] = im[j] - ti; re[j] += tr; im[j] += ti;
+        }
+      }
+    }
+  };
+}
+
+// Turns microphone samples into Doppler frames around the tone.
+// Each frame: power in bins around the carrier, divided by the carrier's own power,
+// compared with a learned "still room" floor.
+class DopplerCore {
+  constructor(sr, o = {}) {
+    this.sr = sr;
+    this.N = sr > 60000 ? 8192 : 4096;
+    this.hop = this.N / 4;
+    this.df = sr / this.N;
+    this.vmax = o.vmax || 3;
+    this.gap = 4;                         // Blackman-Harris main lobe half-width
+    this.W = 8;                           // bins per detection window
+    this.fft = makeFFT(this.N);
+    this.re = new Float64Array(this.N); this.im = new Float64Array(this.N);
+    this.win = new Float64Array(this.N);
+    let w2 = 0;
+    for (let i = 0; i < this.N; i++) {
+      const x = 2 * Math.PI * i / (this.N - 1);
+      this.win[i] = 0.35875 - 0.48829 * Math.cos(x) + 0.14128 * Math.cos(2 * x) - 0.01168 * Math.cos(3 * x);
+      w2 += this.win[i] * this.win[i];
+    }
+    this.w2 = w2;
+    this.hist = new Float32Array(this.N); this.w = 0; this.filled = 0; this.since = 0; this.pos = 0;
+    this.setTone(o.f0 || 19000);
+  }
+  setTone(f) {
+    this.k0 = Math.round(f / this.df);
+    this.f0 = this.k0 * this.df;          // centre the tone on an FFT bin: no leakage
+    this.M = Math.ceil(this.vmax * 2 * this.f0 / SOUND / this.df);
+    this.vPerBin = this.df * SOUND / (2 * this.f0);
+    this.resetFloor();
+  }
+  resetFloor() {
+    this.floor = null; this.acc = new Float64Array(2 * this.M + 1); this.accN = 0;
+    this.learning = false; this.su = 0; this.sd = 0; this.sv = 0;
+  }
+  learn(on) {
+    if (on) { this.acc.fill(0); this.accN = 0; this.learning = true; return; }
+    this.learning = false;
+    if (this.accN) this.floor = Float64Array.from(this.acc, a => a / this.accN + 1e-14);
+    this.fresh = true;
+  }
+  push(chunk) {
+    const out = [];
+    for (let i = 0; i < chunk.length; i++) {
+      this.hist[this.w] = chunk[i];
+      this.w = (this.w + 1) % this.N;
+      this.pos++;
+      if (this.filled < this.N) this.filled++;
+      if (++this.since >= this.hop && this.filled >= this.N) { this.since = 0; out.push(this.frame()); }
+    }
+    return out;
+  }
+  frame() {
+    const { N, re, im, win, hist, k0, M, gap } = this;
+    for (let i = 0, j = this.w; i < N; i++, j = (j + 1) % N) { re[i] = hist[j] * win[i]; im[i] = 0; }
+    this.fft(re, im);
+    const P = k => re[k] * re[k] + im[k] * im[k];
+    let car = 0;
+    for (let k = k0 - 3; k <= k0 + 3; k++) car += P(k);
+    // noise beside the motion window, for an "is the tone heard" check
+    const side = [];
+    for (let k = k0 + M + 8; k < Math.min(k0 + M + 48, N / 2); k++) side.push(P(k));
+    side.sort((a, b) => a - b);
+    const noise = side.length ? side[side.length >> 1] * 7 : 1e-20;
+    const carDb = 10 * Math.log10(4 * car / (N * this.w2) + 1e-20);
+    const snr = 10 * Math.log10((car + 1e-20) / (noise + 1e-20));
+    const rel = new Float64Array(2 * M + 1);
+    for (let d = -M; d <= M; d++) rel[d + M] = P(k0 + d) / (car + 1e-20);
+    if (this.learning) { for (let i = 0; i < rel.length; i++) this.acc[i] += rel[i]; this.accN++; }
+    const f = { t: this.pos / this.sr, carDb, snr, M, gap, vPerBin: this.vPerBin, rel, ex: null, up: 0, dn: 0, eUp: 0, eDn: 0, v: 0, vRaw: 0 };
+    if (!this.floor) return f;
+    const ex = new Float32Array(2 * M + 1), W = this.W;
+    let pu = 0, fu = 0, pd = 0, fd = 0, wv = 0, ws = 0, bu = 0, bd = 0;
+    for (let d = -M; d <= M; d++) {
+      const i = d + M, r = rel[i], fl = this.floor[i];
+      ex[i] = Math.max(0, 10 * Math.log10(r / fl));
+      if (Math.abs(d) <= gap) continue;
+      if (d > 0) { pu += r; fu += fl; } else { pd += r; fd += fl; }
+      if (r > 2 * fl) { const e = r - fl; wv += e * d; ws += e; }
+    }
+    // strongest window of W neighbouring bins on each side: a walker's echo is narrow,
+    // so this beats summing the whole side (which mostly adds noise)
+    for (const sg of [1, -1]) {
+      for (let d = gap + 1; d + W - 1 <= M; d++) {
+        let a = 0, b = 0;
+        for (let j = 0; j < W; j++) { const i = M + sg * (d + j); a += rel[i]; b += this.floor[i]; }
+        if (sg > 0) bu = Math.max(bu, a / b); else bd = Math.max(bd, a / b);
+      }
+    }
+    f.ex = ex;
+    f.eUp = pu / fu - 1; f.eDn = pd / fd - 1;
+    const upDb = 10 * Math.log10(bu), dnDb = 10 * Math.log10(bd);
+    if (this.fresh) { this.su = upDb; this.sd = dnDb; this.fresh = false; }
+    this.su += 0.12 * (upDb - this.su);
+    this.sd += 0.12 * (dnDb - this.sd);
+    f.up = this.su; f.dn = this.sd;
+    f.vRaw = ws ? (wv / ws) * this.vPerBin : 0;
+    this.sv += 0.3 * (f.vRaw - this.sv);
+    f.v = this.sv;
+    return f;
+  }
+  adapt(f, rate = 0.004) {
+    // follow slow changes in the room while nothing is moving
+    if (!this.floor || !f.rel || f.rel.length !== this.floor.length) return;
+    for (let i = 0; i < this.floor.length; i++) this.floor[i] += rate * (f.rel[i] - this.floor[i]) + 1e-16;
+  }
+}
+
+// Turns frames into episodes: someone walked past / came closer / moved away.
+class Detector {
+  constructor() { this.thr = 6; this.mean = 3; this.hang = 1.5; this.active = false; this.ep = null; this.quiet = null; this.blankUntil = 0; }
+  score(f) { return Math.max(f.up, f.dn); }
+  step(f, blank) {
+    if (blank) { this.active = false; this.ep = null; this.blankUntil = f.t + 0.6; return null; }
+    if (f.t < this.blankUntil) return null;
+    const s = this.score(f);
+    if (!this.active) {
+      if (s <= this.thr) return null;
+      this.active = true; this.quiet = null;
+      this.ep = { t0: f.t, up: 0, dn: 0, tu: 0, td: 0, pv: 0, lastDn: -1e9 };
+    }
+    const rel = this.mean + 0.5 * (this.thr - this.mean);
+    // a new approach right after someone walked away is the next person, not the same one
+    if (f.t - this.ep.t0 > 1.5 && this.ep.dn > 0.3 * (this.ep.up + this.ep.dn) && f.up > this.thr && f.dn < rel && f.t - this.ep.lastDn > 0.4) {
+      const done = this.finish(f.t);
+      this.active = true; this.quiet = null;
+      this.ep = { t0: f.t, up: 0, dn: 0, tu: 0, td: 0, pv: 0, lastDn: -1e9 };
+      if (done) return done;
+    }
+    const ep = this.ep, wu = Math.max(0, f.eUp), wd = Math.max(0, f.eDn);
+    if (f.dn > rel) ep.lastDn = f.t;
+    ep.up += wu; ep.dn += wd; ep.tu += wu * f.t; ep.td += wd * f.t;
+    if (s > this.thr) ep.pv = Math.max(ep.pv, Math.abs(f.v));
+    if (s < rel) {
+      if (this.quiet == null) this.quiet = f.t;
+      if (f.t - this.quiet > this.hang) return this.finish(this.quiet);
+    } else this.quiet = null;
+    if (f.t - ep.t0 > 30) return this.finish(f.t);
+    return null;
+  }
+  finish(t1) {
+    const ep = this.ep;
+    this.active = false; this.ep = null; this.quiet = null;
+    const dur = t1 - ep.t0, tot = ep.up + ep.dn;
+    if (dur < 0.6 || !tot) return null;
+    const fu = ep.up / tot;
+    let kind;
+    if (fu > 0.2 && fu < 0.8) kind = ep.tu / ep.up < ep.td / ep.dn ? 'pass' : 'back';
+    else kind = fu >= 0.8 ? 'toward' : 'away';
+    return { kind, t0: ep.t0, dur, speed: ep.pv };
+  }
+}
+if (typeof module !== 'undefined') module.exports = { DopplerCore, Detector, makeFFT };
+// ---- end core ----
+
+const $ = id => document.getElementById(id);
+const KIND = { pass: 'Walked past', back: 'Moved away and back', toward: 'Came closer', away: 'Moved away' };
+const TONES = [20000, 19500, 19000, 18500, 18000];
+const SENS_K = [16, 13, 11, 9, 7.5, 6.5, 5.5, 4.8, 4.2, 3.6];
+const WORKLET = `class Tap extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(2048);this.n=0}
+process(ins){const c=ins[0]&&ins[0][0];if(c){this.b.set(c,this.n);this.n+=c.length;
+if(this.n>=this.b.length){this.port.postMessage(this.b,[this.b.buffer]);this.b=new Float32Array(2048);this.n=0}}return true}}
+registerProcessor('tap',Tap);`;
+
+const st = { sens: 5, vol: 0.6, tone: 'auto', chime: false, log: [] };
+try { Object.assign(st, JSON.parse(localStorage.getItem('dopplerMotion') || '{}')); } catch (e) {}
+const save = () => { try { localStorage.setItem('dopplerMotion', JSON.stringify(st)); } catch (e) {} };
+
+let ctx, stream, osc, gain, core, det, lock, phase = 'idle', cal = null;
+let noiseMean = 0, noiseSd = 0.3, lastJolt = -1e9, chimeUntil = 0, hitUntil = 0, lastFrame = null, lastSnr = null;
+
+// ---------- help ----------
+const HELP = {
+  framed: ['This page is open inside another app\'s preview, which blocks the microphone.', 'Open ' + PAGE + ' directly in Chrome.'],
+  local: ['The page was opened from a file, so Chrome won\'t give it the microphone.', 'Open ' + PAGE + ' in Chrome.'],
+  insecure: ['The microphone only works on pages loaded over https://.', 'Open ' + PAGE + ' in Chrome.'],
+  denied: ['Microphone access is blocked for this site.', 'Tap the icon left of the address bar, open Permissions, set Microphone to Allow, then tap Start.'],
+  refused: ['The microphone permission was not given.', 'Tap Start again and choose Allow.'],
+  nomic: ['No microphone was found.', 'Try another device.'],
+  busy: ['Another app is using the microphone.', 'End any call or recording and tap Start again.'],
+  lowrate: ['The microphone runs at too low a sample rate to hear an ultrasonic tone.', 'Try Chrome on a different phone.'],
+  nosound: ['The microphone could not hear the tone at any frequency.', 'Turn media volume up, disconnect Bluetooth audio, uncover the bottom edge, and pick 18.0 kHz under Tone. Then tap Start.'],
+};
+function showHelp(key) {
+  $('help').hidden = false;
+  $('helpWhat').textContent = HELP[key][0];
+  $('helpFix').textContent = HELP[key][1];
+  $('sub').textContent = 'See the red box below';
+}
+function blocker() {
+  let framed = false;
+  try { framed = window.top !== window.self; } catch (e) { framed = true; }
+  if (framed) return 'framed';
+  if (location.protocol === 'content:' || location.protocol === 'file:') return 'local';
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) return 'insecure';
+  return null;
+}
+
+// ---------- controls ----------
+function syncCtl() {
+  $('sens').value = st.sens; $('sensV').textContent = st.sens;
+  $('vol').value = st.vol; $('volV').textContent = Math.round(st.vol * 100) + '%';
+  $('tone').value = st.tone; $('chime').checked = st.chime;
+}
+$('sens').addEventListener('input', e => { st.sens = +e.target.value; syncCtl(); setThr(); save(); });
+$('vol').addEventListener('input', e => {
+  st.vol = +e.target.value; syncCtl(); save();
+  if (gain && phase !== 'idle') ramp(st.vol);
+});
+$('tone').addEventListener('change', e => { st.tone = e.target.value; save(); if (ctx) calibrate(); });
+$('chime').addEventListener('change', e => { st.chime = e.target.checked; save(); });
+$('clear').addEventListener('click', () => { st.log = []; save(); drawLog(); });
+$('recal').addEventListener('click', () => ctx && calibrate());
+$('go').addEventListener('click', () => (ctx ? stop() : start()));
+
+function setThr() { if (det) { det.mean = noiseMean; det.thr = noiseMean + Math.max(1, SENS_K[st.sens - 1] * noiseSd); } }
+function ramp(v) { const t = ctx.currentTime; gain.gain.cancelScheduledValues(t); gain.gain.setTargetAtTime(v * 0.5, t, 0.03); }
+
+// ---------- motion sensor: ignore the phone moving itself ----------
+let gPrev = null;
+window.addEventListener('devicemotion', e => {
+  let m = 0;
+  if (e.acceleration && e.acceleration.x != null) {
+    const a = e.acceleration; m = Math.hypot(a.x, a.y, a.z);
+  } else if (e.accelerationIncludingGravity?.x != null) {
+    const a = e.accelerationIncludingGravity;
+    if (gPrev) m = Math.hypot(a.x - gPrev.x, a.y - gPrev.y, a.z - gPrev.z);
+    gPrev = { x: a.x, y: a.y, z: a.z };
+  }
+  const r = e.rotationRate;
+  const spin = r && r.alpha != null ? Math.hypot(r.alpha, r.beta, r.gamma) : 0;
+  if (m > 0.35 || spin > 6) lastJolt = performance.now();
+});
+
+// ---------- audio ----------
+async function start() {
+  $('help').hidden = true;
+  const why = blocker();
+  if (why) return showHelp(why);
+  const AC = window.AudioContext || window.webkitAudioContext;
+  ctx = new AC({ latencyHint: 'interactive' });
+  ctx.resume();
+  if (ctx.sampleRate < 44100) { ctx.close(); ctx = null; return showHelp('lowrate'); }
+  try {
+    const p = await navigator.permissions?.query({ name: 'microphone' });
+    if (p?.state === 'denied') { ctx.close(); ctx = null; return showHelp('denied'); }
+  } catch (e) {}
+  $('sub').textContent = 'Chrome is asking for the microphone. Choose Allow.';
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }
+    });
+  } catch (e) {
+    ctx.close(); ctx = null;
+    const key = { NotAllowedError: 'refused', SecurityError: 'insecure', NotFoundError: 'nomic', NotReadableError: 'busy' }[e.name];
+    if (key) return showHelp(key);
+    $('sub').textContent = 'Could not open the microphone: ' + e.message;
+    return;
+  }
+  try {
+    const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
+    await ctx.audioWorklet.addModule(url);
+  } catch (e) {
+    stream.getTracks().forEach(t => t.stop()); ctx.close(); ctx = null;
+    $('sub').textContent = 'This browser can\'t run the audio processor. Update Chrome. (' + e.message + ')';
+    return;
+  }
+  core = new DopplerCore(ctx.sampleRate);
+  det = new Detector();
+  const src = ctx.createMediaStreamSource(stream);
+  const tap = new AudioWorkletNode(ctx, 'tap', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+  const mute = ctx.createGain(); mute.gain.value = 0;
+  src.connect(tap).connect(mute).connect(ctx.destination);
+  tap.port.onmessage = e => { for (const f of core.push(e.data)) onFrame(f); };
+  osc = ctx.createOscillator(); osc.type = 'sine';
+  gain = ctx.createGain(); gain.gain.value = 0;
+  osc.connect(gain).connect(ctx.destination);
+  osc.start();
+  stream.getAudioTracks()[0].onended = () => stop();
+  try { lock = await navigator.wakeLock?.request('screen'); } catch (e) { lock = null; }
+  $('go').textContent = 'Stop'; $('go').className = 'stop';
+  $('recal').disabled = false;
+  calibrate();
+}
+
+function stop() {
+  stream?.getTracks().forEach(t => t.stop());
+  ctx?.close();
+  lock?.release?.();
+  ctx = stream = osc = gain = core = det = lock = null;
+  phase = 'idle'; cal = null; lastFrame = null;
+  $('go').textContent = 'Start'; $('go').className = 'go';
+  $('recal').disabled = true;
+  $('toneTxt').textContent = 'Tone: not playing';
+  $('snrTxt').textContent = 'Tone heard: --';
+  setWord('Stopped', 'Tap Start to run again', '');
+  showCover('idle');
+}
+
+function setTone(f) {
+  core.setTone(f);
+  osc.frequency.setValueAtTime(core.f0, ctx.currentTime);
+  $('toneTxt').textContent = 'Tone: ' + (core.f0 / 1000).toFixed(2) + ' kHz';
+  resizeWf();
+}
+
+// Calibration steps, all timed in audio frames:
+//   probe each tone (auto only) -> learn the still room -> measure the noise of the score
+function calibrate() {
+  det.active = false; det.ep = null;
+  const list = st.tone === 'auto' ? TONES : [+st.tone];
+  cal = { list, i: 0, n: 0, best: [], scores: [], step: list.length > 1 ? 'probe' : 'settle' };
+  phase = 'cal';
+  setTone(list[0]);
+  ramp(st.vol);
+  showCover('cal');
+  setWord('Calibrating', 'Keep still and quiet for a few seconds', '');
+}
+const FPS = () => core.sr / core.hop;
+
+function calFrame(f) {
+  const c = cal, fps = FPS();
+  if (performance.now() - lastJolt < 800 && c.step !== 'probe') { c.n = 0; c.scores = []; if (c.step === 'floor') core.learn(true); calMsg('The phone moved. Keep it still.'); return; }
+  c.n++;
+  if (c.step === 'probe') {
+    const need = Math.round(0.45 * fps);
+    if (c.n > need * 0.4) c.best.push([c.list[c.i], f.snr]);
+    calProgress((c.i + c.n / need) / c.list.length * 0.4, 'Finding the clearest tone');
+    if (c.n >= need) {
+      c.n = 0; c.i++;
+      if (c.i < c.list.length) setTone(c.list[c.i]);
+      else {
+        const byTone = new Map();
+        for (const [t, s] of c.best) byTone.set(t, Math.min(byTone.get(t) ?? 1e9, s));
+        const top = Math.max(...byTone.values());
+        const pick = [...byTone].filter(([, s]) => s >= top - 6).sort((a, b) => b[0] - a[0])[0][0];
+        setTone(pick);
+        c.step = 'settle';
+      }
+    }
+    return;
+  }
+  if (c.step === 'settle') {
+    calProgress(0.4, 'Starting the tone');
+    if (c.n >= Math.round(0.3 * fps)) {
+      if (f.snr < 20) { stop(); return showHelp('nosound'); }
+      c.step = 'floor'; c.n = 0; core.learn(true);
+    }
+    return;
+  }
+  if (c.step === 'floor') {
+    calProgress(0.4 + 0.35 * c.n / (2 * fps), 'Learning the still room');
+    if (c.n >= 2 * fps) { core.learn(false); c.step = 'noise'; c.n = 0; c.scores = []; }
+    return;
+  }
+  if (c.step === 'noise') {
+    if (c.n > 4) c.scores.push(Math.max(f.up, f.dn));
+    calProgress(0.75 + 0.25 * c.n / (1.2 * fps), 'Measuring background noise');
+    if (c.n >= 1.2 * fps) {
+      const s = c.scores, m = s.reduce((a, b) => a + b, 0) / s.length;
+      noiseMean = m;
+      noiseSd = Math.max(0.15, Math.sqrt(s.reduce((a, b) => a + (b - m) ** 2, 0) / s.length));
+      setThr();
+      cal = null; phase = 'run';
+      showCover(null);
+      setWord('Quiet', 'Watching for movement', '');
+    }
+  }
+}
+function calProgress(p, msg) { $('calBar').style.width = Math.min(100, p * 100).toFixed(0) + '%'; calMsg(msg); }
+function calMsg(m) { $('calMsg').textContent = m; }
+
+function onFrame(f) {
+  lastSnr = f.snr;
+  if (phase === 'cal') { calFrame(f); return; }
+  if (phase !== 'run') return;
+  lastFrame = f;
+  pushRow(f);
+  const now = performance.now();
+  const blank = now - lastJolt < 800 || now < chimeUntil;
+  const ev = det.step(f, blank);
+  if (!det.active && !blank) core.adapt(f);
+  if (ev && ev.speed >= 0.25) onEvent(ev);
+  if (blank) setWord('Phone moving', 'Paused until the phone is still', '');
+  else if (det.active) {
+    const v = f.v;
+    setWord('Movement', Math.abs(v) < 0.2 ? 'Something is moving' : v > 0 ? 'Coming closer' : 'Moving away',
+      (v > 0 ? '→ ' : '← ') + Math.abs(v).toFixed(1) + ' m/s');
+  } else if (now > hitUntil) setWord('Quiet', 'Watching for movement', '');
+}
+
+function onEvent(ev) {
+  const item = { at: Date.now(), kind: ev.kind, speed: +ev.speed.toFixed(2), dur: +ev.dur.toFixed(1) };
+  st.log.unshift(item); st.log.length = Math.min(st.log.length, 100); save();
+  drawLog();
+  hitUntil = performance.now() + 2500;
+  $('stage').classList.add('hit'); $('state').className = 'hit';
+  setTimeout(() => { if (performance.now() >= hitUntil) { $('stage').classList.remove('hit'); if (ctx) $('state').className = 'live'; } }, 2600);
+  setWord(KIND[ev.kind], 'At ' + clock(item.at) + ', ' + item.dur + ' s long', item.speed.toFixed(1) + ' m/s');
+  if (st.chime && ctx) {
+    const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = 1320; g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.25, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.3);
+    chimeUntil = performance.now() + 600;
+  }
+}
+
+// ---------- display ----------
+function setWord(w, sub, speed) {
+  $('word').textContent = w; $('sub').textContent = sub; $('speed').textContent = speed;
+  $('state').textContent = ctx ? (phase === 'cal' ? 'Calibrating' : 'Listening') : 'Stopped';
+  if (!$('state').classList.contains('hit') || !ctx) $('state').className = ctx ? 'live' : '';
+}
+function showCover(which) {
+  $('cover').hidden = !which;
+  $('idleBox').hidden = which !== 'idle';
+  $('calBox').hidden = which !== 'cal';
+}
+const clock = ms => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+function drawLog() {
+  const ul = $('log');
+  ul.textContent = '';
+  $('count').textContent = st.log.length ? '(' + st.log.length + ')' : '';
+  if (!st.log.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'Nothing detected yet'; ul.append(li); return; }
+  for (const e of st.log) {
+    const li = document.createElement('li');
+    const a = document.createElement('span'), b = document.createElement('b'), c = document.createElement('span');
+    a.textContent = clock(e.at); b.textContent = KIND[e.kind] || e.kind;
+    c.className = 'mute'; c.textContent = e.speed.toFixed(1) + ' m/s · ' + e.dur + ' s';
+    li.append(a, b, c); ul.append(li);
+  }
+}
+
+// Waterfall: one row per frame, newest at the top; columns are speed bins.
+const cv = $('cv'), g2 = cv.getContext('2d');
+const ROWS = 260;
+let wf = null, wfx = null, img = null, head = 0, cols = 0;
+const LUT = (() => {
+  const stops = [[0, 6, 18, 27], [0.25, 14, 90, 107], [0.5, 63, 227, 242], [0.75, 255, 106, 61], [1, 255, 242, 224]];
+  const out = new Uint8ClampedArray(256 * 3);
+  for (let i = 0; i < 256; i++) {
+    const t = i / 255;
+    let s = 0; while (s < stops.length - 2 && t > stops[s + 1][0]) s++;
+    const [a, b] = [stops[s], stops[s + 1]], u = (t - a[0]) / (b[0] - a[0]);
+    for (let c = 0; c < 3; c++) out[i * 3 + c] = a[c + 1] + (b[c + 1] - a[c + 1]) * u;
+  }
+  return out;
+})();
+function resizeWf() {
+  if (!core) return;
+  cols = 2 * core.M + 1;
+  wf = document.createElement('canvas'); wf.width = cols; wf.height = ROWS;
+  wfx = wf.getContext('2d'); wfx.fillStyle = '#06121b'; wfx.fillRect(0, 0, cols, ROWS);
+  img = wfx.createImageData(cols, 1); head = 0;
+  drawAxis();
+}
+function pushRow(f) {
+  if (!wf || !f.ex || f.ex.length !== cols) return;
+  const M = core.M, gap = core.gap, d = img.data;
+  for (let i = 0; i < cols; i++) {
+    const p = i * 4;
+    if (Math.abs(i - M) <= gap) { d[p] = 18; d[p + 1] = 40; d[p + 2] = 54; d[p + 3] = 255; continue; }
+    const k = Math.min(255, Math.max(0, Math.round((f.ex[i] - 1) / 22 * 255))) * 3;
+    d[p] = LUT[k]; d[p + 1] = LUT[k + 1]; d[p + 2] = LUT[k + 2]; d[p + 3] = 255;
+  }
+  head = (head - 1 + ROWS) % ROWS;
+  wfx.putImageData(img, 0, head);
+}
+function drawAxis() {
+  const ax = $('axis'); ax.textContent = '';
+  if (!core) return;
+  const span = (core.M + 0.5) * core.vPerBin;
+  const put = (txt, x, cls) => { const s = document.createElement('span'); s.textContent = txt; if (cls) s.className = cls; s.style.left = x; ax.append(s); };
+  for (const v of [-2, -1, 0, 1, 2]) if (Math.abs(v) < span) put((v > 0 ? '+' : '') + v + (v ? '' : ' m/s'), (50 + v / span * 50) + '%');
+  put('← moving away', '8px', 'side');
+  const r = document.createElement('span'); r.className = 'side'; r.textContent = 'coming closer →'; r.style.right = '8px'; r.style.left = 'auto'; ax.append(r);
+}
+function render() {
+  const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  g2.fillStyle = '#06121b'; g2.fillRect(0, 0, cv.width, cv.height);
+  if (wf) {
+    g2.imageSmoothingEnabled = false;
+    const H = cv.height, a = ROWS - head, ha = H * a / ROWS;
+    g2.drawImage(wf, 0, head, cols, a, 0, 0, cv.width, ha);
+    if (head) g2.drawImage(wf, 0, 0, cols, head, 0, ha, cv.width, H - ha);
+    // threshold meters along the bottom edge
+    if (lastFrame && det && phase === 'run') {
+      const bw = cv.width / 2 - 16 * dpr, y = cv.height - 10 * dpr, top = det.thr * 3;
+      for (const [val, x0, dir] of [[lastFrame.dn, cv.width / 2 - 8 * dpr, -1], [lastFrame.up, cv.width / 2 + 8 * dpr, 1]]) {
+        const len = Math.min(1, Math.max(0, val) / top) * bw;
+        g2.fillStyle = val > det.thr ? '#ff6a3d' : '#3fe3f2';
+        g2.fillRect(dir > 0 ? x0 : x0 - len, y, len, 4 * dpr);
+        g2.fillStyle = '#e6f5f8';
+        g2.fillRect(x0 + dir * bw / 3 - dpr, y - 3 * dpr, 2 * dpr, 10 * dpr);
+      }
+    }
+  }
+  if (ctx && lastSnr != null) $('snrTxt').textContent = 'Tone heard: ' + Math.round(lastSnr) + ' dB';
+  requestAnimationFrame(render);
+}
+
+syncCtl(); drawLog(); showCover('idle'); requestAnimationFrame(render);
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'visible' && ctx && !lock) { try { lock = await navigator.wakeLock?.request('screen'); } catch (e) {} }
+});
+}
+</script>
+</main>
+</body>
+</html>
