@@ -280,6 +280,7 @@ const HELP = {
   nobt: ['This browser has no Web Bluetooth.', 'Use Chrome on Android, and open ' + PAGE + ' there.'],
   noscan: ['Chrome\'s scanning feature is switched off.', 'Open chrome://flags/#enable-experimental-web-platform-features in the address bar, set it to Enabled, tap Relaunch, then come back here.'],
   denied: ['Chrome wasn\'t allowed to scan.', 'Tap Start scan again and choose Allow. If no prompt shows, tap the icon left of the address, then Permissions, and allow Nearby devices. Also check Bluetooth and Location are on.'],
+  btoff: ['Chrome can\'t reach Bluetooth.', 'Turn Bluetooth on from the quick settings panel. If it\'s already on, open Settings, Apps, Chrome, Permissions, and allow Nearby devices and Location. Then tap Start scan again.'],
   other: ['Scanning failed to start.', ''],
 };
 function showHelp(key, extra) {
@@ -320,7 +321,8 @@ async function startLive() {
   try {
     S.scan = await navigator.bluetooth.requestLEScan({ acceptAllAdvertisements: true, keepRepeatedDevices: true });
   } catch (e) {
-    if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) showHelp(e.name === 'SecurityError' && blocker() ? blocker() : 'denied');
+    if (e && (e.name === 'NotFoundError' || /adapter/i.test(e.message || ''))) showHelp('btoff');
+    else if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) showHelp(e.name === 'SecurityError' && blocker() ? blocker() : 'denied');
     else showHelp('other', (e && e.message) || String(e));
     return;
   }
