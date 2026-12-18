@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fingertip pulse</title>
+<meta name="claude:search" content="A phone heart-rate monitor that reads your pulse from a fingertip pressed over the camera and flash, using photoplethysmography. Shows a live pulse waveform, beats per minute, signal quality and beat-to-beat interval bars on a dark red monitor screen. It analyses a recorded fingertip video, and reads the camera live when the file is opened from your own website.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Night monitor palette, fixed in both themes */
+:root{color-scheme:dark;--bg:#16040a;--panel:#26080f;--line:#4d1322;--ink:#ffeef0;--mute:#d2a3ab;--red:#ff2d4b;--glow:#ffb3c0}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-weight:700}
+h2{font-size:26px;line-height:1.1;margin:28px 0 10px}
+main{max-width:1000px;margin:0 auto;padding:16px 16px 40px}
+.note{color:var(--mute);font-size:14px;margin:8px 0 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+header{padding:6px 0 4px}
+h1{font-size:clamp(32px,7vw,48px);line-height:1.05;margin:0}
+#status{color:var(--mute);margin:4px 0 0;min-height:1.55em}
+</style>
+<header>
+  <h1>Fingertip pulse</h1>
+  <p id="status">Loading…</p>
+</header>
+
+<style>
+.ctl{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 4px}
+button,.file{font:600 16px Barlow,system-ui,sans-serif;min-height:48px;padding:0 20px;border-radius:24px;border:0;cursor:pointer;display:inline-flex;align-items:center;position:relative;color:var(--ink);background:transparent;box-shadow:inset 0 0 0 2px var(--line)}
+.go{background:var(--red);color:#fff;box-shadow:none}
+button:focus-visible,.file:focus-within{outline:3px solid var(--glow);outline-offset:2px}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+</style>
+<div class="ctl">
+  <button class="go" id="live" hidden>Start live camera</button>
+  <label class="file go" id="fileBtn">Analyse a fingertip video<input type="file" id="file" accept="video/*"></label>
+  <button id="beep" aria-pressed="false">Beep on beats: off</button>
+  <button id="stop" hidden>Stop</button>
+</div>
+<p class="note" id="framedNote" hidden>Live camera mode appears when you open this page from your own website. This viewer blocks the camera, so here you load a short video instead.</p>
+
+<style>
+.mon{background:var(--panel);border-radius:18px;padding:16px;margin-top:14px;display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.top{display:flex;align-items:center;gap:16px}
+.heart{width:clamp(52px,12vw,76px);height:auto;color:var(--red);transition:transform .1s ease-out;flex:none}
+.heart.beat{transform:scale(1.28)}
+.bpm{font-size:clamp(72px,22vw,140px);line-height:.88}
+.unit{color:var(--mute)}
+#vid{width:72px;height:72px;border-radius:12px;object-fit:cover;background:#000;margin-left:auto;flex:none}
+#wave{width:100%;height:clamp(170px,34vh,290px);display:block}
+</style>
+<section class="mon" aria-label="Pulse monitor">
+  <div class="top">
+    <svg class="heart" id="heart" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21s-7.5-4.6-9.6-9.3C.9 8.1 3 4.5 6.6 4.5c2.1 0 3.6 1.2 5.4 3.1 1.8-1.9 3.3-3.1 5.4-3.1 3.6 0 5.7 3.6 4.2 7.2C19.5 16.4 12 21 12 21z"/></svg>
+    <div><div class="bpm num" id="bpm" aria-live="polite">--</div><div class="unit">beats per minute</div></div>
+    <video id="vid" playsinline muted hidden></video>
+  </div>
+  <canvas id="wave" aria-label="Pulse waveform, last 6 seconds"></canvas>
+</section>
+
+<style>
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px}
+.stat{background:var(--panel);border-radius:14px;padding:12px 14px}
+.stat span{color:var(--mute);font-size:14px}
+.stat b{display:block;font-family:"Barlow Condensed",system-ui,sans-serif;font-size:34px;line-height:1.1}
+.qbar{height:6px;background:var(--line);border-radius:3px;margin-top:6px;overflow:hidden}
+.qbar i{display:block;height:100%;width:0;background:var(--red);transition:width .3s}
+</style>
+<div class="stats">
+  <div class="stat"><span>Signal quality</span><b id="q">–</b><div class="qbar"><i id="qb"></i></div></div>
+  <div class="stat"><span>Beats counted</span><b id="beats">0</b></div>
+  <div class="stat"><span>Beat-to-beat variation</span><b id="hrv">–</b></div>
+  <div class="stat"><span>Frames per second</span><b id="fps">–</b></div>
+</div>
+
+<style>
+.tacho{display:flex;align-items:flex-end;gap:3px;height:96px;background:var(--panel);border-radius:14px;padding:10px;overflow:hidden}
+.tacho i{flex:1 1 4px;max-width:14px;background:var(--glow);border-radius:2px 2px 0 0}
+</style>
+<h2>Time between beats</h2>
+<div class="tacho" id="tacho" aria-label="Interval between recent beats"></div>
+<p class="note">Each bar is one beat. Taller means a longer gap. When you breathe in, the gaps usually get a little shorter, and they lengthen again as you breathe out.</p>
+
+<style>
+.how ol{padding-left:1.3em;margin:0;max-width:70ch}
+.how li{margin:6px 0}
+.how p{max-width:70ch}
+</style>
+<section class="how">
+  <h2>Getting a clean reading</h2>
+  <ol>
+    <li><b>Video:</b> open the camera app in video mode and switch the flash on. Rest a fingertip over both the lens and the flash, press lightly, and keep still for 20–30 seconds. Then load the clip above.</li>
+    <li><b>Live:</b> host this file on any HTTPS site and open it in your phone's browser. On Android Chrome the page turns the torch on itself. Elsewhere, hold your fingertip against a bright lamp.</li>
+    <li>Warm hands help. Press lightly, because pressing hard pushes the blood out of your fingertip.</li>
+  </ol>
+  <h2>How it works</h2>
+  <p>Each heartbeat pushes a little more blood into the capillaries of your fingertip, and that blood absorbs a bit more light. The page averages the red of every camera frame and filters out slow drift. What's left is a wave that dips by about one percent with each beat. Autocorrelation finds the repeating period, which gives the BPM, and peak detection times each beat for the interval bars and the RMSSD variation figure.</p>
+  <p class="note">This is a sensor experiment, not a medical device.</p>
+</section>
+
+</main>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const FS = 30, WIN = 6;
+let framed = true;
+try { framed = window.self !== window.top; } catch (e) {}
+const canLive = !framed && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+if (canLive) { $('live').hidden = false; $('fileBtn').className = 'file'; }
+if (framed) $('framedNote').hidden = false;
+const idleMsg = canLive ? 'Start the live camera, or load a fingertip video.' : 'Record a 20–30 s fingertip video with the flash on, then load it.';
+status(idleMsg);
+
+const vid = $('vid'), cv = document.createElement('canvas');
+cv.width = 40; cv.height = 30;
+const cx = cv.getContext('2d', { willReadFrequently: true });
+const wave = $('wave'), wx = wave.getContext('2d');
+
+let raw = [], beats = [], lastBeat = -1, bpmHist = [], frameTimes = [];
+let fingerOn = false, plotY = [], plotPeaks = [], plotStart = 0, plotEnd = 0;
+let curBpm = 0, qual = 0, stream = null, running = false, mode = null, hint = '', url = null, lastT = -1;
+let ac = null, beep = false;
+
+function status(s) { $('status').textContent = s; }
+const median = a => { const s = [...a].sort((p, q) => p - q); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+function reset() {
+  raw = []; beats = []; lastBeat = -1; bpmHist = []; frameTimes = []; plotY = []; plotPeaks = [];
+  curBpm = 0; qual = 0; fingerOn = false; lastT = -1;
+  $('bpm').textContent = '--'; $('beats').textContent = '0'; $('hrv').textContent = '–';
+  $('q').textContent = '–'; $('qb').style.width = '0'; $('tacho').innerHTML = ''; $('fps').textContent = '–';
+  draw();
+}
+
+function sample(t) {
+  if (!vid.videoWidth || t === lastT) return;
+  lastT = t;
+  cx.drawImage(vid, 0, 0, 40, 30);
+  const d = cx.getImageData(0, 0, 40, 30).data;
+  let r = 0, g = 0, b = 0;
+  for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+  const n = d.length / 4; r /= n; g /= n; b /= n;
+  frameTimes.push(t); if (frameTimes.length > 60) frameTimes.shift();
+  if (frameTimes.length > 10) $('fps').textContent = Math.round((frameTimes.length - 1) / (t - frameTimes[0]));
+  const on = r > 70 && r > g * 1.6 && r > b * 1.6;
+  if (on !== fingerOn) {
+    fingerOn = on;
+    if (!on) {
+      raw = []; plotY = []; plotPeaks = [];
+      status(mode === 'live' ? 'Cover the camera and flash with your fingertip.' + hint : 'No fingertip in this part of the video.');
+      $('q').textContent = '–'; $('qb').style.width = '0';
+    } else status('Fingertip found. Keep still…');
+  }
+  if (on) { raw.push({ t, r, g }); while (raw.length && t - raw[0].t > 12) raw.shift(); analyse(); }
+  draw();
+}
+
+function analyse() {
+  if (raw.length < 2 || raw[raw.length - 1].t - raw[0].t < 4) return;
+  let mr = 0; for (const s of raw) mr += s.r; mr /= raw.length;
+  const useG = mr > 245; // red saturated: fall back to green
+  const t0 = raw[0].t, t1 = raw[raw.length - 1].t, N = Math.floor((t1 - t0) * FS) + 1;
+  const x = new Float64Array(N);
+  for (let i = 0, j = 0; i < N; i++) {
+    const tt = t0 + i / FS;
+    while (j < raw.length - 2 && raw[j + 1].t < tt) j++;
+    const a = raw[j], b = raw[j + 1] || a;
+    const va = useG ? a.g : a.r, vb = useG ? b.g : b.r;
+    const f = b.t > a.t ? Math.min(1, Math.max(0, (tt - a.t) / (b.t - a.t))) : 0;
+    x[i] = va + (vb - va) * f;
+  }
+  // detrend with a 1.5 s moving average, then smooth lightly
+  const p = new Float64Array(N + 1);
+  for (let i = 0; i < N; i++) p[i + 1] = p[i] + x[i];
+  const dd = new Float64Array(N);
+  for (let i = 0; i < N; i++) { const lo = Math.max(0, i - 22), hi = Math.min(N - 1, i + 22); dd[i] = x[i] - (p[hi + 1] - p[lo]) / (hi - lo + 1); }
+  const y = new Float64Array(N);
+  for (let i = 0; i < N; i++) { let s = 0, c = 0; for (let k = Math.max(0, i - 2); k <= Math.min(N - 1, i + 2); k++) { s += dd[k]; c++; } y[i] = -s / c; }
+  let mu = 0; for (const v of y) mu += v; mu /= N;
+  let sd = 0; for (let i = 0; i < N; i++) { y[i] -= mu; sd += y[i] * y[i]; } sd = Math.sqrt(sd / N) || 1;
+  for (let i = 0; i < N; i++) y[i] /= sd;
+
+  // autocorrelation over the last 8 s, 40–180 bpm
+  const M = Math.min(N, FS * 8), z = y.subarray(N - M);
+  const Lmin = Math.round(FS * 60 / 180), Lmax = Math.min(Math.round(FS * 60 / 40), Math.floor(M / 2));
+  let e0 = 0; for (const v of z) e0 += v * v; e0 = e0 / M || 1;
+  const rc = {};
+  let gm = -1;
+  for (let L = Lmin - 1; L <= Lmax + 1; L++) { let s = 0; for (let i = 0; i + L < M; i++) s += z[i] * z[i + L]; rc[L] = s / (M - L) / e0; }
+  for (let L = Lmin; L <= Lmax; L++) gm = Math.max(gm, rc[L]);
+  let best = 0;
+  for (let L = Lmin; L <= Lmax; L++) if (rc[L] >= rc[L - 1] && rc[L] >= rc[L + 1] && rc[L] > 0.85 * gm) { best = L; break; }
+  let period = 0;
+  if (best) {
+    const den = rc[best - 1] - 2 * rc[best] + rc[best + 1];
+    const dl = den ? 0.5 * (rc[best - 1] - rc[best + 1]) / den : 0;
+    period = (best + dl) / FS;
+    qual = Math.max(0, Math.min(1, rc[best]));
+  } else qual = 0;
+  if (period && qual > 0.4) { bpmHist.push(60 / period); if (bpmHist.length > 15) bpmHist.shift(); curBpm = median(bpmHist); }
+
+  // peaks
+  const P = period || 0.8, hw = Math.max(3, Math.round(0.35 * P * FS)), peaks = [];
+  for (let i = hw; i < N - 3; i++) {
+    if (y[i] < 0.5) continue;
+    let ok = true;
+    for (let k = i - hw; k <= Math.min(N - 1, i + hw); k++) if (y[k] > y[i]) { ok = false; break; }
+    if (!ok) continue;
+    peaks.push(i);
+    const tp = t0 + i / FS;
+    if (i <= N - 1 - hw && qual > 0.4 && tp > lastBeat + 0.6 * P) addBeat(tp);
+  }
+
+  const k0 = Math.max(0, N - FS * WIN);
+  plotY = Array.from(y.subarray(k0)); plotStart = t0 + k0 / FS; plotEnd = t0 + (N - 1) / FS;
+  plotPeaks = peaks.filter(i => i >= k0).map(i => [t0 + i / FS, y[i]]);
+  $('q').textContent = qual > 0.7 ? 'Good' : qual > 0.4 ? 'Fair' : 'Weak';
+  $('qb').style.width = Math.round(qual * 100) + '%';
+  $('bpm').textContent = curBpm ? Math.round(curBpm) : '--';
+  if (curBpm && qual > 0.4) status(mode === 'live' ? 'Reading your pulse. Keep still.' : 'Analysing… keep this tab open.');
+}
+
+function intervals() {
+  const iv = [];
+  for (let k = 1; k < beats.length; k++) { const d = beats[k] - beats[k - 1]; if (d > 0.33 && d < 1.5) iv.push(d); }
+  if (iv.length < 3) return iv;
+  const m = median(iv);
+  return iv.filter(d => Math.abs(d - m) < 0.3 * m);
+}
+
+function addBeat(tp) {
+  beats.push(tp); lastBeat = tp;
+  $('beats').textContent = beats.length;
+  const h = $('heart'); h.classList.add('beat'); setTimeout(() => h.classList.remove('beat'), 110);
+  blip();
+  const iv = intervals();
+  if (iv.length >= 10) {
+    let s = 0; for (let k = 1; k < iv.length; k++) s += (iv[k] - iv[k - 1]) ** 2;
+    $('hrv').textContent = Math.round(Math.sqrt(s / (iv.length - 1)) * 1000) + ' ms';
+  }
+  const show = iv.slice(-40);
+  if (show.length) {
+    const m = median(show);
+    $('tacho').innerHTML = show.map(d => '<i style="height:' + Math.max(5, Math.min(100, 50 + (d - m) / m * 250)).toFixed(1) + '%"></i>').join('');
+  }
+}
+
+function blip() {
+  if (!beep || !ac) return;
+  try {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = 880;
+    g.gain.setValueAtTime(0.15, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.08);
+    o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.09);
+  } catch (e) {}
+}
+
+function draw() {
+  const W = wave.clientWidth, H = wave.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (!W || !H) return;
+  if (wave.width !== Math.round(W * dpr) || wave.height !== Math.round(H * dpr)) { wave.width = Math.round(W * dpr); wave.height = Math.round(H * dpr); }
+  wx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  wx.clearRect(0, 0, W, H);
+  wx.strokeStyle = 'rgba(255,90,110,.13)'; wx.lineWidth = 1;
+  wx.beginPath();
+  for (let k = 1; k < WIN; k++) { const X = Math.round(W * k / WIN) + .5; wx.moveTo(X, 0); wx.lineTo(X, H); }
+  wx.moveTo(0, Math.round(H / 2) + .5); wx.lineTo(W, Math.round(H / 2) + .5);
+  wx.stroke();
+  const Y = v => H / 2 - Math.max(-3, Math.min(3, v)) * H * 0.15;
+  const X = tt => (tt - (plotEnd - WIN)) / WIN * W;
+  if (plotY.length < 2) {
+    wx.strokeStyle = 'rgba(255,45,75,.45)'; wx.lineWidth = 2;
+    wx.beginPath(); wx.moveTo(0, H / 2); wx.lineTo(W, H / 2); wx.stroke();
+    return;
+  }
+  wx.beginPath();
+  plotY.forEach((v, i) => { const px = X(plotStart + i / FS), py = Y(v); i ? wx.lineTo(px, py) : wx.moveTo(px, py); });
+  wx.strokeStyle = '#ff2d4b'; wx.lineWidth = 2.5; wx.lineJoin = 'round';
+  wx.shadowColor = '#ff2d4b'; wx.shadowBlur = 10; wx.stroke(); wx.shadowBlur = 0;
+  wx.fillStyle = '#ffd0d7';
+  for (const [tt, v] of plotPeaks) { wx.beginPath(); wx.arc(X(tt), Y(v), 4, 0, 7); wx.fill(); }
+}
+
+function loop() {
+  if (vid.requestVideoFrameCallback) {
+    const cb = (now, meta) => { if (!running) return; sample(mode === 'file' ? meta.mediaTime : now / 1000); vid.requestVideoFrameCallback(cb); };
+    vid.requestVideoFrameCallback(cb);
+  } else {
+    const cb = now => { if (!running) return; sample(mode === 'file' ? vid.currentTime : now / 1000); requestAnimationFrame(cb); };
+    requestAnimationFrame(cb);
+  }
+}
+
+function stop() {
+  running = false;
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  try { vid.pause(); } catch (e) {}
+  vid.onended = null;
+  $('stop').hidden = true;
+}
+
+function finish() {
+  running = false;
+  $('stop').hidden = true;
+  const iv = intervals();
+  if (iv.length >= 5) {
+    const avg = 60 / (iv.reduce((a, b) => a + b, 0) / iv.length);
+    $('bpm').textContent = Math.round(avg);
+    status('Done: ' + beats.length + ' beats found, average ' + Math.round(avg) + ' bpm.');
+  } else status('Done, but the signal was too weak. Try again with lighter pressure and the flash on.');
+}
+
+$('live').addEventListener('click', async () => {
+  stop(); reset(); hint = '';
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } }, audio: false });
+  } catch (e) { status('The camera is not available: ' + e.message); return; }
+  if (url) { URL.revokeObjectURL(url); url = null; }
+  vid.removeAttribute('src'); vid.srcObject = stream; vid.hidden = false;
+  try { await vid.play(); } catch (e) {}
+  const track = stream.getVideoTracks()[0];
+  try {
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    if (caps.torch) await track.applyConstraints({ advanced: [{ torch: true }] });
+    else hint = ' No torch control here, so hold your finger against a bright light.';
+  } catch (e) { hint = ' The torch would not switch on, so hold your finger against a bright light.'; }
+  mode = 'live'; running = true; $('stop').hidden = false;
+  status('Cover the camera and flash with your fingertip.' + hint);
+  loop();
+});
+
+$('file').addEventListener('change', e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  stop(); reset();
+  if (url) URL.revokeObjectURL(url);
+  url = URL.createObjectURL(f);
+  vid.srcObject = null; vid.src = url; vid.hidden = false; mode = 'file';
+  vid.onended = finish;
+  vid.onerror = () => { running = false; status("This browser can't play that video. Try a shorter clip, or one recorded in H.264."); };
+  vid.play().then(() => { running = true; $('stop').hidden = false; status('Analysing… keep this tab open.'); loop(); })
+    .catch(err => status("The video didn't start: " + err.message));
+  e.target.value = '';
+});
+
+$('stop').addEventListener('click', () => { stop(); status(beats.length ? 'Stopped after ' + beats.length + ' beats.' : idleMsg); });
+
+$('beep').addEventListener('click', () => {
+  beep = !beep;
+  if (beep && !ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  if (ac && ac.resume) ac.resume().catch(() => {});
+  $('beep').textContent = 'Beep on beats: ' + (beep ? 'on' : 'off');
+  $('beep').setAttribute('aria-pressed', String(beep));
+});
+
+const ro = new ResizeObserver(draw);
+ro.observe(wave);
+draw();
+})();
+</script>
+</body>
+</html>
