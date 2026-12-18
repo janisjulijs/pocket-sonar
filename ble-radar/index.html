@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bluetooth radar</title>
+<meta name="theme-color" content="#06121b">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#06121b;--panel:#0d2230;--line:#1d3d50;--ink:#e6f5f8;--mute:#9bbdc6;--cyan:#3fe3f2;--hot:#ff6a3d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:720px;margin:0 auto;padding:16px 14px 56px}
+h1,h2,.big{font-family:"Chakra Petch",system-ui,sans-serif;line-height:1.05;margin:0}
+h2{font-size:22px;margin:22px 0 8px}
+p{margin:0}
+a{color:var(--cyan)}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;padding:8px 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-weight:600;cursor:pointer}
+button.go{background:var(--cyan);color:#041018;border-color:var(--cyan)}
+button.stop{border-color:var(--hot);color:var(--hot)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.mute{color:var(--mute);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+h1{font-size:34px}
+#state{font-size:13px;padding:5px 10px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+#state.live{border-color:var(--cyan);color:var(--cyan)}
+#state.demo{border-color:var(--ink);color:var(--ink)}
+.back{font-size:14px;display:inline-block;margin-bottom:6px}
+</style>
+<a class="back" href="../">← Pocket sonar</a>
+<header>
+  <h1>Bluetooth radar</h1>
+  <span id="state">Not scanning</span>
+</header>
+
+<style>
+#stage{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--panel)}
+.edge{padding:4px 12px;font-size:13px;color:#041018;background:var(--cyan);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.scope{position:relative;height:min(56vh,460px);background:var(--bg)}
+#cv{display:block;width:100%;height:100%;touch-action:manipulation}
+#cover{position:absolute;inset:0;display:grid;place-items:center;padding:18px;background:#06121bee;overflow:auto}
+#cover[hidden]{display:none}
+#cover ol{margin:10px 0 0;padding-left:22px;display:grid;gap:6px;font-size:15px}
+#cover code{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:1px 5px;font-size:13px;overflow-wrap:anywhere}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;padding:12px;border-top:1px solid var(--line)}
+.ctl button{flex:1 1 auto}
+#help{margin:0 12px 12px;padding:12px;border:1px solid var(--hot);border-radius:12px}
+#help[hidden]{display:none}
+#help b{color:var(--hot)}
+#cap{padding:8px 12px;font-size:13px;color:var(--mute);border-top:1px solid var(--line)}
+</style>
+<section id="stage">
+  <div class="edge"><span id="edgeL">Radar</span><span id="edgeR">0 signals</span></div>
+  <div class="scope">
+    <canvas id="cv" aria-label="Radar view of nearby Bluetooth signals"></canvas>
+    <div id="cover">
+      <div>
+        <h2 style="margin-top:0">Sees Bluetooth signals around you</h2>
+        <p class="mute">For a real scan, do this once on your Galaxy:</p>
+        <ol>
+          <li>Open this page in <b>Chrome</b> (not inside another app).</li>
+          <li>In Chrome's address bar, open <code id="flag">chrome://flags/#enable-experimental-web-platform-features</code> <button id="copyFlag" style="min-height:32px;padding:2px 10px;font-size:13px">Copy</button>, set it to <b>Enabled</b> and tap <b>Relaunch</b>.</li>
+          <li>Turn on Bluetooth and Location.</li>
+          <li>Come back and tap <b>Start scan</b>, then allow nearby devices.</li>
+        </ol>
+        <p class="mute" style="margin-top:10px">Or tap <b>Demo</b> to try it with simulated devices and a simulated person walking around.</p>
+      </div>
+    </div>
+  </div>
+  <div class="ctl">
+    <button id="bLive" class="go">Start scan</button>
+    <button id="bDemo">Demo</button>
+    <button id="bStop" class="stop" disabled>Stop</button>
+  </div>
+  <div id="help" role="alert"><b id="helpWhat"></b><p id="helpFix" style="margin-top:4px"></p></div>
+  <p id="cap">Filled dots: direction known. Hollow dots: distance only, so the angle is a placeholder. Run Sweep to find directions.</p>
+</section>
+
+<style>
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:14px 0 10px}
+.tabs button{padding:8px 4px}
+.tabs button[aria-selected=true]{background:var(--ink);color:#041018;border-color:var(--ink)}
+.pane{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--panel);display:grid;gap:10px}
+.pane[hidden]{display:none}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row button{flex:1 1 auto}
+.bar{height:10px;border-radius:99px;background:var(--bg);overflow:hidden;border:1px solid var(--line)}
+.bar i{display:block;height:100%;width:0;background:var(--cyan)}
+label.f{display:flex;align-items:center;gap:8px;font-size:15px}
+label.f input[type=number]{width:72px;font-size:16px;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+input[type=range]{flex:1;accent-color:var(--cyan);min-height:44px}
+#log{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:14px}
+#log li{padding:6px 10px;border-radius:10px;background:var(--bg);border-left:3px solid var(--hot)}
+#watchState{font-family:"Chakra Petch",system-ui,sans-serif;font-size:22px}
+#watchState.alert{color:var(--hot)}
+</style>
+<div class="tabs" role="tablist">
+  <button role="tab" data-m="scan" aria-selected="true">Scan</button>
+  <button role="tab" data-m="sweep" aria-selected="false">Sweep</button>
+  <button role="tab" data-m="room" aria-selected="false">Room</button>
+  <button role="tab" data-m="watch" aria-selected="false">Watch</button>
+</div>
+
+<section class="pane" id="p-scan">
+  <p>Every Bluetooth Low Energy signal the phone can hear, with a rough distance from its strength. Tap a row to highlight it on the radar.</p>
+  <p class="mute">IDs change every few minutes on most phones, so one device can turn into a new row now and then.</p>
+</section>
+
+<section class="pane" id="p-sweep" hidden>
+  <p><b>Find directions.</b> Hold the phone flat, screen up, in front of your chest with the top pointing away from you. Turn slowly on the spot, one full circle in about 20 seconds.</p>
+  <p class="mute">Your body blocks signals from behind you, so each signal is strongest when you face it. That gives its direction.</p>
+  <div class="bar"><i id="swBar"></i></div>
+  <p class="mute" id="swTxt">Compass: waiting</p>
+  <div class="row"><button id="swGo" class="go">Start sweep</button><button id="swDone" disabled>Done</button></div>
+  <p id="swRes"></p>
+</section>
+
+<section class="pane" id="p-room" hidden>
+  <p><b>Triangulate.</b> Tap where you're standing on the room map, then tap <b>Record here</b> and hold still for 4 seconds. Repeat at 4 or more spots, like the corners and the middle.</p>
+  <div class="row">
+    <label class="f">Width <input type="number" id="rw" min="1" max="30" step="0.5" value="5"> m</label>
+    <label class="f">Depth <input type="number" id="rh" min="1" max="30" step="0.5" value="4"> m</label>
+  </div>
+  <div class="row"><button id="rmRec" class="go" disabled>Record here</button><button id="rmClear">Clear spots</button></div>
+  <p class="mute" id="rmTxt">Tap the map to mark your spot.</p>
+</section>
+
+<section class="pane" id="p-watch" hidden>
+  <p><b>Detect movement.</b> Put the phone down somewhere it won't move. It learns each signal's normal strength for 12 seconds, then flags when a signal suddenly drops, which usually means a body or object passed between the phone and that device.</p>
+  <label class="f">Sensitivity <input type="range" id="sens" min="3" max="12" step="0.5" value="5"> <span id="sensV">5 dB</span></label>
+  <div class="row"><button id="wGo" class="go">Start watching</button><button id="wStop" disabled>Stop watching</button></div>
+  <p id="watchState">Idle</p>
+  <ul id="log"></ul>
+</section>
+
+<style>
+.list{margin-top:6px;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.dev{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:10px 12px;border-top:1px solid var(--line);cursor:pointer}
+.dev:first-child{border-top:0}
+.dev.sel{background:var(--panel)}
+.dev.old{opacity:.45}
+.dev .n{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dev .r{font-family:"Chakra Petch",system-ui,sans-serif;font-size:20px;text-align:end;font-variant-numeric:tabular-nums}
+.dev .s{font-size:13px;color:var(--mute)}
+.dev .m{grid-column:1/-1;height:6px;border-radius:99px;background:var(--bg)}
+.dev .m i{display:block;height:100%;border-radius:99px}
+.dev.blk .r{color:var(--hot)}
+#empty{padding:14px;color:var(--mute)}
+</style>
+<h2>Signals nearby</h2>
+<div class="list" id="list"><p id="empty">Nothing yet. Start a scan or the demo.</p></div>
+
+<style>
+details{margin-top:22px;border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+details ul{padding-left:20px;display:grid;gap:6px;color:var(--mute);font-size:15px}
+</style>
+<details>
+  <summary>How accurate is this?</summary>
+  <ul>
+    <li>Distance comes from signal strength, which swings by several dB from reflections, walls and how the device is held. Treat "~3 m" as "somewhere between 1 and 8 m".</li>
+    <li>Sweep directions are usually right to within about 45° in an open room, and worse near walls or metal.</li>
+    <li>Room triangulation gets better with more spots spread far apart. Keep holding the phone the same way at every spot.</li>
+    <li>Watch mode works best with devices that stay put and send often, like TVs, speakers, tags, PCs and earbuds in their case. Phones in use stay quiet or change IDs.</li>
+    <li>Galaxy phones only send their offline-finding beacon after being offline for a while, so a normal phone nearby may not show up at all.</li>
+  </ul>
+</details>
+
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const now = () => performance.now();
+const PAGE = 'https://janisjulijs.github.io/pocket-sonar/ble-radar/';
+
+// ---------- state ----------
+const S = {
+  mode: 'scan', src: null, scan: null, devs: new Map(), sel: null,
+  heading: null, hT: 0, jolt: 0, motEma: null,
+  sweep: null,
+  room: { w: 5, h: 4, pts: [], at: null, rec: null },
+  watch: { on: false, t0: 0, sens: 5, events: [], last: null, note: '' },
+};
+try {
+  const st = JSON.parse(localStorage.getItem('bleRadar') || '{}');
+  if (st.w) S.room.w = st.w; if (st.h) S.room.h = st.h; if (st.sens) S.watch.sens = st.sens;
+} catch (e) {}
+const save = () => { try { localStorage.setItem('bleRadar', JSON.stringify({ w: S.room.w, h: S.room.h, sens: S.watch.sens })); } catch (e) {} };
+
+// ---------- who sent it ----------
+const COMPANY = { 0x0075: 'Samsung', 0x004c: 'Apple', 0x0006: 'Microsoft', 0x00e0: 'Google', 0x0059: 'Nordic chip',
+  0x038f: 'Xiaomi', 0x0157: 'Amazfit', 0x027d: 'Huawei', 0x0087: 'Garmin', 0x0171: 'Amazon', 0x012d: 'Sony', 0x0499: 'Ruuvi' };
+const SERVICE = { fd5a: ['Samsung SmartTag', 'tag'], fd69: ['Samsung Find beacon', 'samsung'], feaa: ['Google Find / Eddystone beacon', 'tag'],
+  fe2c: ['Google Fast Pair device', 'google'], fef3: ['Google device', 'google'], fe9f: ['Google device', 'google'],
+  feed: ['Tile tracker', 'tag'], fe03: ['Amazon device', 'other'], fd6f: ['Exposure notification', 'other'],
+  '1812': ['Keyboard or mouse', 'other'], '180d': ['Heart-rate sensor', 'other'] };
+const APPLE = { 0x12: ['Apple Find My beacon', 'tag'], 0x10: ['iPhone, iPad or Mac', 'apple'], 0x07: ['AirPods', 'apple'], 0x0c: ['Apple device', 'apple'], 0x09: ['AirPlay device', 'apple'] };
+const u16 = u => { const m = /^0000([0-9a-f]{4})-0000-1000-8000-00805f9b34fb$/i.exec(String(u)); return m ? m[1].toLowerCase() : null; };
+
+function classify(a, prev) {
+  for (const u of [...(a.uuids || []), ...(a.sd ? a.sd.keys() : [])]) {
+    const s = SERVICE[u16(u)]; if (s) return { label: s[0], kind: s[1] };
+  }
+  if (a.mfr && a.mfr.size) {
+    for (const [cid, dv] of a.mfr) {
+      if (cid === 0x004c && dv && dv.byteLength) { const t = APPLE[dv.getUint8(0)]; if (t) return { label: t[0], kind: t[1] }; }
+      if (COMPANY[cid]) return { label: COMPANY[cid] + ' device', kind: cid === 0x0075 ? 'samsung' : cid === 0x004c ? 'apple' : cid === 0x00e0 ? 'google' : 'other' };
+    }
+  }
+  if (a.name && /galaxy|samsung|\[tv\]/i.test(a.name)) return { label: 'Samsung device', kind: 'samsung' };
+  return prev || { label: 'Unknown device', kind: 'other' };
+}
+const COLOR = { samsung: '#3fe3f2', tag: '#ffffff', apple: '#e6f5f8', google: '#e6f5f8', other: '#9bbdc6' };
+const hashAng = id => { let h = 7; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % 360; };
+const tag = id => { let h = 3; for (const c of id) h = (h * 33 + c.charCodeAt(0)) >>> 0; return h.toString(16).slice(-4).toUpperCase(); };
+const title = d => d.name || d.cls.label;
+
+// ---------- signal maths ----------
+const median = a => { const b = [...a].sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+const PL = 24; // 10 * path-loss exponent, typical indoors
+function dist(d) {
+  const p1 = d.tx != null && d.tx > -30 && d.tx < 21 ? d.tx - 41 : -62;
+  return Math.min(30, Math.max(0.2, 10 ** ((p1 - d.k.x) / PL)));
+}
+function rate(d, t) { let n = 0; for (let i = d.hist.length - 1; i >= 0 && d.hist[i][0] > t - 5000; i--) n++; return n / 5; }
+function solve3(A, b) { // gaussian elimination, 3x3
+  const M = A.map((r, i) => [...r, b[i]]);
+  for (let c = 0; c < 3; c++) {
+    let p = c; for (let r = c + 1; r < 3; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    [M[c], M[p]] = [M[p], M[c]];
+    if (Math.abs(M[c][c]) < 1e-9) return null;
+    for (let r = 0; r < 3; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let k = c; k < 4; k++) M[r][k] -= f * M[c][k]; }
+  }
+  return [M[0][3] / M[0][0], M[1][3] / M[1][1], M[2][3] / M[2][2]];
+}
+const wrap = a => ((a % 360) + 360) % 360;
+const rel = a => { const r = wrap(a); return r > 180 ? r - 360 : r; };
+const side = r => Math.abs(r) < 35 ? 'ahead' : Math.abs(r) > 145 ? 'behind' : r > 0 ? 'to the right' : 'to the left';
+
+// ---------- receiving ----------
+function onAd(a) {
+  if (typeof a.rssi !== 'number' || a.rssi >= 0) return;
+  const t = now();
+  let d = S.devs.get(a.id);
+  if (!d) {
+    d = { id: a.id, first: t, last: t, hist: [], k: { x: a.rssi, p: 16 }, cls: null, bearing: null, bconf: '', pos: null, base: null, blocked: null };
+    S.devs.set(a.id, d);
+  }
+  d.last = t; d.rssi = a.rssi;
+  if (a.name) d.name = a.name;
+  if (a.tx != null) d.tx = a.tx;
+  d.cls = classify(a, d.cls);
+  const k = d.k; k.p += 0.8; const g = k.p / (k.p + 14); k.x += g * (a.rssi - k.x); k.p *= 1 - g;
+  d.hist.push([t, a.rssi]);
+  if (d.hist.length > 900 || d.hist[0][0] < t - 90000) d.hist.splice(0, d.hist.length > 900 ? 100 : 1);
+  if (S.sweep && S.sweep.on && S.heading != null && t - S.hT < 600) {
+    let arr = S.sweep.data.get(a.id); if (!arr) S.sweep.data.set(a.id, arr = []);
+    arr.push([S.heading, a.rssi]);
+  }
+  const R = S.room.rec;
+  if (R) { let arr = R.data.get(a.id); if (!arr) R.data.set(a.id, arr = []); arr.push(a.rssi); }
+}
+
+// ---------- live scanning ----------
+const HELP = {
+  framed: ['This page is open inside another app\'s preview, which blocks Bluetooth.', 'Open ' + PAGE + ' directly in Chrome.'],
+  insecure: ['Bluetooth scanning only works on pages loaded over https://.', 'Open ' + PAGE + ' in Chrome.'],
+  nobt: ['This browser has no Web Bluetooth.', 'Use Chrome on Android, and open ' + PAGE + ' there.'],
+  noscan: ['Chrome\'s scanning feature is switched off.', 'Open chrome://flags/#enable-experimental-web-platform-features in the address bar, set it to Enabled, tap Relaunch, then come back here.'],
+  denied: ['Chrome wasn\'t allowed to scan.', 'Tap Start scan again and choose Allow. If no prompt shows, tap the icon left of the address, then Permissions, and allow Nearby devices. Also check Bluetooth and Location are on.'],
+  other: ['Scanning failed to start.', ''],
+};
+function showHelp(key, extra) {
+  const [what, fix] = HELP[key];
+  $('help').hidden = false; $('helpWhat').textContent = what; $('helpFix').textContent = fix || extra || '';
+}
+function blocker() {
+  let framed = false;
+  try { framed = window.top !== window.self; } catch (e) { framed = true; }
+  if (framed) return 'framed';
+  if (!window.isSecureContext) return 'insecure';
+  if (!navigator.bluetooth) return 'nobt';
+  if (!navigator.bluetooth.requestLEScan) return 'noscan';
+  return null;
+}
+let btBound = false, sensorsBound = false;
+function bindSensors() {
+  if (sensorsBound) return; sensorsBound = true;
+  const onOri = e => {
+    if (S.src !== 'live' || e.alpha == null) return;
+    if (e.type === 'deviceorientation' && !e.absolute) return;
+    const so = (screen.orientation && screen.orientation.angle) || 0;
+    S.heading = wrap(360 - e.alpha + so); S.hT = now();
+  };
+  addEventListener('deviceorientationabsolute', onOri, true);
+  addEventListener('deviceorientation', onOri, true);
+  addEventListener('devicemotion', e => {
+    const a = e.accelerationIncludingGravity; if (!a || a.x == null) return;
+    const m = Math.hypot(a.x, a.y, a.z);
+    S.motEma = S.motEma == null ? m : S.motEma * 0.9 + m * 0.1;
+    if (Math.abs(m - S.motEma) > 1.5) S.jolt = now();
+  }, true);
+}
+async function startLive() {
+  $('help').hidden = true;
+  const b = blocker(); if (b) { showHelp(b); return; }
+  stopAll();
+  try {
+    S.scan = await navigator.bluetooth.requestLEScan({ acceptAllAdvertisements: true, keepRepeatedDevices: true });
+  } catch (e) {
+    if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) showHelp(e.name === 'SecurityError' && blocker() ? blocker() : 'denied');
+    else showHelp('other', (e && e.message) || String(e));
+    return;
+  }
+  if (!btBound) {
+    btBound = true;
+    navigator.bluetooth.addEventListener('advertisementreceived', ev => {
+      if (S.src !== 'live') return;
+      onAd({ id: ev.device.id, name: ev.device.name || ev.name, rssi: ev.rssi, tx: ev.txPower, mfr: ev.manufacturerData, uuids: ev.uuids, sd: ev.serviceData });
+    });
+  }
+  bindSensors();
+  S.src = 'live'; setState();
+}
+
+// ---------- demo world ----------
+const DEMO = {
+  phone: { x: 2.5, y: 2.3 },
+  devs: [
+    { id: 'demo-galaxy', x: 0.5, y: 0.4, P: -60, hz: 5, mfr: [0x0075, [1, 0]] },
+    { id: 'demo-tag', x: 4.5, y: 3.6, P: -66, hz: 3, uuid: 'fd5a' },
+    { id: 'demo-buds', x: 4.6, y: 0.5, P: -63, hz: 6, mfr: [0x0075, [1, 1]], name: 'Galaxy Buds2' },
+    { id: 'demo-tv', x: 2.3, y: 0.1, P: -55, hz: 8, mfr: [0x0075, [0x42]], name: '[TV] Samsung Q60' },
+    { id: 'demo-findmy', x: 0.3, y: 3.7, P: -63, hz: 2, mfr: [0x004c, [0x12, 0x19]] },
+    { id: 'demo-pc', x: 1.3, y: 3.8, P: -61, hz: 4, mfr: [0x0006, [1, 9]] },
+    { id: 'demo-unknown', x: 3.9, y: 1.3, P: -70, hz: 3 },
+  ],
+  walker: { x: 0, y: 0 }, t0: 0, timer: 0,
+};
+const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+function segDist(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy;
+  const u = L ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L)) : 0;
+  return Math.hypot(p.x - a.x - u * dx, p.y - a.y - u * dy);
+}
+const trueBearing = (from, to) => wrap(Math.atan2(to.x - from.x, -(to.y - from.y)) * 180 / Math.PI);
+function demoPhone() { return S.mode === 'room' && (S.room.rec || S.room.at) ? (S.room.rec || S.room.at) : DEMO.phone; }
+function demoTick() {
+  const t = now(), s = (t - DEMO.t0) / 1000;
+  const W = DEMO.walker; // walks a loop around the room
+  W.x = 2.5 + 1.9 * Math.sin(s * 2 * Math.PI / 14); W.y = 2.0 + 1.5 * Math.sin(s * 4 * Math.PI / 14 + 0.6);
+  if (S.sweep && S.sweep.on) S.heading = wrap(S.sweep.h0 + (t - S.sweep.t0) / 1000 * 19);
+  else S.heading = wrap(20 + Math.sin(s / 3) * 2);
+  S.hT = t;
+  const ph = demoPhone();
+  for (const v of DEMO.devs) {
+    if (Math.random() > v.hz * 0.05) continue;
+    const d = Math.max(0.3, Math.hypot(v.x - ph.x, v.y - ph.y));
+    let r = v.P - PL * Math.log10(d) + gauss() * 2.2 + 1.5 * Math.sin(s / 5 + v.x * 3);
+    if (S.sweep && S.sweep.on) r -= 7 * (1 - Math.cos(rel(trueBearing(ph, v) - S.heading) * Math.PI / 180)) / 2;
+    if (S.mode !== 'room') { const sd = segDist(W, ph, v); if (sd < 0.45) r -= 4 + 6 * (1 - sd / 0.45); }
+    const mfr = v.mfr ? new Map([[v.mfr[0], new DataView(new Uint8Array(v.mfr[1]).buffer)]]) : new Map();
+    onAd({ id: v.id, name: v.name, rssi: Math.round(r), mfr, uuids: v.uuid ? ['0000' + v.uuid + '-0000-1000-8000-00805f9b34fb'] : [] });
+  }
+}
+function startDemo() {
+  stopAll(); $('help').hidden = true;
+  S.src = 'demo'; DEMO.t0 = now(); DEMO.timer = setInterval(demoTick, 50);
+  setState();
+}
+function stopAll() {
+  if (S.scan) { try { S.scan.stop(); } catch (e) {} S.scan = null; }
+  clearInterval(DEMO.timer);
+  if (S.watch.on) stopWatch();
+  if (S.sweep && S.sweep.on) finishSweep();
+  S.src = null; S.devs.clear(); S.heading = null; S.sel = null; S.room.pts = []; S.room.at = null; S.room.rec = null;
+  setState();
+}
+function setState() {
+  const st = $('state');
+  st.className = S.src || '';
+  st.textContent = S.src === 'live' ? 'Scanning' : S.src === 'demo' ? 'Demo: simulated devices' : 'Not scanning';
+  $('bStop').disabled = !S.src;
+  $('cover').hidden = !!S.src || S.mode === 'room';
+  $('swGo').disabled = !S.src || (S.sweep && S.sweep.on);
+  $('wGo').disabled = !S.src || S.watch.on;
+  rmButtons();
+}
+
+// ---------- sweep ----------
+function startSweep() {
+  if (S.heading == null || now() - S.hT > 1500) {
+    $('swRes').textContent = 'No compass readings yet. Make sure you opened this page directly in Chrome, then move the phone in a figure-8 and try again.';
+    return;
+  }
+  S.sweep = { on: true, t0: now(), h0: S.heading, bins: new Set(), data: new Map() };
+  $('swDone').disabled = false; $('swRes').textContent = 'Turn slowly…'; setState();
+}
+function finishSweep() {
+  const sw = S.sweep; if (!sw) return;
+  sw.on = false; $('swDone').disabled = true;
+  let found = 0, tried = 0;
+  for (const [id, arr] of sw.data) {
+    const d = S.devs.get(id); if (!d) continue;
+    const bins = new Set(arr.map(p => Math.floor(p[0] / 30)));
+    if (arr.length < 8 || bins.size < 6) continue;
+    tried++;
+    // fit rssi = a + c1 cos(h) + c2 sin(h)
+    const A = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], b = [0, 0, 0];
+    for (const [h, r] of arr) {
+      const v = [1, Math.cos(h * Math.PI / 180), Math.sin(h * Math.PI / 180)];
+      for (let i = 0; i < 3; i++) { b[i] += v[i] * r; for (let j = 0; j < 3; j++) A[i][j] += v[i] * v[j]; }
+    }
+    const c = solve3(A, b); if (!c) continue;
+    const amp = Math.hypot(c[1], c[2]);
+    let ss = 0; for (const [h, r] of arr) { const e = r - c[0] - c[1] * Math.cos(h * Math.PI / 180) - c[2] * Math.sin(h * Math.PI / 180); ss += e * e; }
+    const sd = Math.sqrt(ss / arr.length);
+    const conf = amp >= 2.5 && amp > 0.6 * sd ? 'good' : amp >= 1.5 ? 'weak' : '';
+    if (!conf) continue;
+    d.bearing = wrap(Math.atan2(c[2], c[1]) * 180 / Math.PI); d.bconf = conf; found++;
+  }
+  $('swRes').textContent = tried ? `Direction found for ${found} of ${tried} signals that were heard enough during the turn.` : 'Not enough readings. Turn more slowly, a full circle.';
+  setState();
+}
+
+// ---------- room ----------
+function rmButtons() {
+  const R = S.room;
+  $('rmRec').disabled = !S.src || !R.at || !!R.rec;
+  $('rmTxt').textContent = R.rec ? 'Recording… hold still.' :
+    R.pts.length ? `${R.pts.length} spot${R.pts.length > 1 ? 's' : ''} recorded.` + (R.pts.length < 3 ? ` ${3 - R.pts.length} more needed.` : ' Add more spots to sharpen the dots.') :
+    'Tap the map to mark your spot.';
+}
+function recordHere() {
+  const R = S.room; if (!R.at) return;
+  R.rec = { x: R.at.x, y: R.at.y, t0: now(), data: new Map() };
+  rmButtons();
+  setTimeout(() => {
+    const rec = R.rec; R.rec = null; if (!rec) return;
+    const m = new Map(); for (const [id, a] of rec.data) if (a.length >= 2) m.set(id, median(a));
+    R.pts.push({ x: rec.x, y: rec.y, m }); R.at = null;
+    locate(); rmButtons();
+  }, 4000);
+}
+function locate() {
+  const R = S.room, w = R.w, h = R.h;
+  for (const d of S.devs.values()) {
+    const obs = R.pts.filter(p => p.m.has(d.id)).map(p => [p.x, p.y, p.m.get(d.id)]);
+    d.pos = null;
+    if (obs.length < 3) continue;
+    const xs = obs.map(o => o[0]), ys = obs.map(o => o[1]);
+    if (Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys) < 1) continue;
+    let best = Infinity, bx = 0, by = 0; const cells = [];
+    for (let x = -1; x <= w + 1; x += 0.1) for (let y = -1; y <= h + 1; y += 0.1) {
+      let s = 0, s2 = 0;
+      for (const o of obs) { const v = o[2] + PL * Math.log10(Math.max(0.3, Math.hypot(x - o[0], y - o[1]))); s += v; s2 += v * v; }
+      const err = s2 - s * s / obs.length;
+      cells.push([x, y, err]);
+      if (err < best) { best = err; bx = x; by = y; }
+    }
+    let W = 0, vx = 0;
+    for (const [x, y, e] of cells) { const wt = Math.exp(-(e - best) / 18); W += wt; vx += wt * ((x - bx) ** 2 + (y - by) ** 2); }
+    d.pos = { x: bx, y: by, u: Math.min(3, Math.max(0.3, Math.sqrt(vx / W))) };
+  }
+}
+
+// ---------- watch ----------
+function startWatch() {
+  const W = S.watch;
+  W.on = true; W.t0 = now(); W.note = ''; W.last = null;
+  for (const d of S.devs.values()) { d.base = null; d.blocked = null; }
+  $('wStop').disabled = false; setState();
+}
+function stopWatch() {
+  S.watch.on = false; $('wStop').disabled = true; $('watchState').textContent = 'Idle'; $('watchState').className = '';
+  for (const d of S.devs.values()) d.blocked = null;
+  setState();
+}
+function watchTick() {
+  const W = S.watch; if (!W.on) return;
+  const t = now();
+  if (S.src === 'live' && S.jolt > W.t0 + 2000 && t - S.jolt < 300) {
+    W.t0 = t; W.note = 'The phone moved, so it is learning again.';
+    for (const d of S.devs.values()) { d.base = null; d.blocked = null; }
+  }
+  let ready = 0, blocked = [];
+  for (const d of S.devs.values()) {
+    if (!d.base) {
+      const since = Math.max(W.t0, d.first);
+      if (t - since < 12000) continue;
+      const v = d.hist.filter(h => h[0] >= since).map(h => h[1]);
+      if (v.length < 12) continue;
+      const m = median(v), mad = median(v.map(x => Math.abs(x - m)));
+      d.base = { m, sd: Math.max(1, 1.4826 * mad) };
+    }
+    if (t - d.last > 4000) continue;
+    const win = []; for (let i = d.hist.length - 1; i >= 0 && d.hist[i][0] > t - 1000; i--) win.push(d.hist[i][1]);
+    if (win.length < 2) continue;
+    ready++;
+    const s = win.reduce((x, y) => x + y, 0) / win.length, drop = d.base.m - s;
+    if (!d.blocked && drop >= W.sens && drop >= 2 * d.base.sd) {
+      d.blocked = { t0: t, max: drop };
+      addEvent(d, drop, t);
+    } else if (d.blocked) {
+      d.blocked.max = Math.max(d.blocked.max, drop);
+      if (drop < W.sens * 0.5) { const ev = W.events.find(e => e.d === d && e.dur == null); if (ev) ev.dur = (t - d.blocked.t0) / 1000; d.blocked = null; drawLog(); }
+    }
+    if (d.blocked) blocked.push(d);
+    else { d.base.m += 0.005 * (s - d.base.m); d.base.sd += 0.005 * (Math.max(1, Math.abs(s - d.base.m) * 1.25) - d.base.sd); }
+  }
+  const learn = Math.ceil((12000 - (t - W.t0)) / 1000);
+  const el = $('watchState');
+  if (learn > 0) { el.textContent = `Learning… ${learn} s`; el.className = ''; }
+  else if (blocked.length) { el.textContent = 'Something is moving ' + (blocked[0].bearing != null && S.heading != null ? side(rel(blocked[0].bearing - S.heading)) : 'nearby'); el.className = 'alert'; }
+  else { el.textContent = W.note || `Clear · watching ${ready} signal${ready === 1 ? '' : 's'}`; el.className = ''; }
+}
+function addEvent(d, drop, t) {
+  const W = S.watch;
+  let dir = '';
+  if (d.bearing != null && W.last && W.last.d !== d && W.last.d.bearing != null && t - W.last.t < 4000) {
+    const r = rel(d.bearing - W.last.d.bearing);
+    if (Math.abs(r) > 10 && Math.abs(r) < 150) dir = r > 0 ? 'moving clockwise' : 'moving anticlockwise';
+  }
+  const ev = { d, t, clock: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }), drop, dur: null, dir,
+    where: d.bearing != null && S.heading != null ? side(rel(d.bearing - S.heading)) : '' };
+  W.events.unshift(ev); W.events.length = Math.min(W.events.length, 12); W.last = ev;
+  drawLog();
+}
+function drawLog() {
+  $('log').innerHTML = S.watch.events.map(e =>
+    `<li>${esc(e.clock)} · path to <b>${esc(title(e.d))}</b> blocked, −${e.drop.toFixed(0)} dB${e.dur != null ? ' for ' + e.dur.toFixed(1) + ' s' : ''}${e.where ? ' · ' + esc(e.where) : ''}${e.dir ? ' · ' + esc(e.dir) : ''}</li>`).join('');
+}
+
+// ---------- drawing ----------
+const cv = $('cv'), ctx = cv.getContext('2d');
+let W = 0, H = 0, dpr = 1;
+const ro = new ResizeObserver(() => {
+  dpr = Math.min(3, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+});
+ro.observe(cv);
+const FONT = '13px Inter, system-ui, sans-serif';
+const visible = t => [...S.devs.values()].filter(d => t - d.last < 15000);
+
+function drawPolar(t) {
+  const cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2 - 20, MAX = 15;
+  const rad = m => R * Math.log1p(m) / Math.log1p(MAX);
+  const up = S.heading != null ? S.heading : 0;
+  const pt = (b, r) => { const a = (b - up) * Math.PI / 180; return [cx + r * Math.sin(a), cy - r * Math.cos(a)]; };
+  ctx.font = FONT; ctx.textBaseline = 'middle';
+  ctx.strokeStyle = '#1d3d50'; ctx.fillStyle = '#9bbdc6'; ctx.lineWidth = 1;
+  for (const m of [1, 2, 5, 10, 15]) {
+    ctx.beginPath(); ctx.arc(cx, cy, rad(m), 0, 7); ctx.stroke();
+    ctx.fillText(m + ' m', cx + 4, cy - rad(m) + 9);
+  }
+  ctx.beginPath(); ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy); ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R); ctx.stroke();
+  if (S.heading != null) { const [nx, ny] = pt(0, R + 10); ctx.fillStyle = '#3fe3f2'; ctx.textAlign = 'center'; ctx.fillText('N', nx, ny); ctx.textAlign = 'start'; }
+  if (S.src) { // rotating beam
+    const a = (t / 2500) % 1 * Math.PI * 2 - Math.PI / 2;
+    const g = ctx.createConicGradient ? ctx.createConicGradient(a - 0.9, cx, cy) : null;
+    if (g) { g.addColorStop(0, '#3fe3f200'); g.addColorStop(0.14, '#3fe3f22a'); g.addColorStop(0.15, '#3fe3f200'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fill(); }
+  }
+  if (S.sweep && S.sweep.on) { // facing wedge
+    ctx.fillStyle = '#3fe3f233'; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, -Math.PI / 2 - 0.3, -Math.PI / 2 + 0.3); ctx.fill();
+  }
+  const ds = visible(t).sort((a, b) => b.k.x - a.k.x);
+  ds.forEach((d, i) => {
+    const known = d.bearing != null, b = known ? d.bearing : hashAng(d.id);
+    const [x, y] = pt(b, rad(dist(d)));
+    const col = COLOR[d.cls.kind] || '#9bbdc6', sel = S.sel === d.id;
+    if (S.watch.on && d.base) {
+      ctx.strokeStyle = d.blocked ? '#ff6a3d' : '#3fe3f255'; ctx.lineWidth = d.blocked ? 4 : 1.5;
+      ctx.setLineDash(known ? [] : [4, 5]);
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]);
+      if (d.blocked) {
+        const p = 0.5 + 0.5 * Math.sin(t / 120);
+        ctx.fillStyle = '#ff6a3d'; ctx.globalAlpha = 0.5 + 0.5 * p;
+        ctx.beginPath(); ctx.arc(cx + (x - cx) * 0.45, cy + (y - cy) * 0.45, 7 + 4 * p, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+      }
+    }
+    ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(x, y, sel ? 9 : 6, 0, 7);
+    if (known) ctx.fill(); else { ctx.setLineDash([3, 3]); ctx.stroke(); ctx.setLineDash([]); }
+    if (d.cls.kind === 'tag') { ctx.beginPath(); ctx.arc(x, y, sel ? 13 : 10, 0, 7); ctx.lineWidth = 1; ctx.stroke(); }
+    if (i < 6 || sel) {
+      ctx.fillStyle = sel ? '#ffffff' : '#c8e2e8';
+      const lab = title(d).slice(0, 22), tw = ctx.measureText(lab).width;
+      ctx.fillText(lab, x + 12 + tw > W ? x - 12 - tw : x + 12, y);
+    }
+  });
+  if (S.src === 'demo' && S.watch.on) { // show the simulated walker so you can check detections
+    const w = DEMO.walker, ph = DEMO.phone, dm = Math.hypot(w.x - ph.x, w.y - ph.y);
+    const [x, y] = pt(trueBearing(ph, w), rad(dm));
+    ctx.strokeStyle = '#ffffff88'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 8, 0, 7); ctx.stroke();
+    ctx.fillStyle = '#ffffff88'; ctx.fillText('demo walker', x + 11, y);
+  }
+  ctx.fillStyle = '#3fe3f2'; // phone
+  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(cx - 6, cy - 10, 12, 20, 3) : ctx.rect(cx - 6, cy - 10, 12, 20); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(cx, cy - 22); ctx.lineTo(cx - 5, cy - 14); ctx.lineTo(cx + 5, cy - 14); ctx.fill();
+}
+
+let roomTf = null;
+function drawRoom(t) {
+  const R = S.room, m = 22, sc = Math.min((W - 2 * m) / (R.w + 1), (H - 2 * m) / (R.h + 1));
+  const ox = (W - R.w * sc) / 2, oy = (H - R.h * sc) / 2;
+  roomTf = { sc, ox, oy };
+  const P = (x, y) => [ox + x * sc, oy + y * sc];
+  ctx.font = FONT; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#0d2230'; ctx.fillRect(ox, oy, R.w * sc, R.h * sc);
+  ctx.strokeStyle = '#1d3d50'; ctx.lineWidth = 1;
+  for (let x = 0; x <= R.w; x++) { ctx.beginPath(); ctx.moveTo(...P(x, 0)); ctx.lineTo(...P(x, R.h)); ctx.stroke(); }
+  for (let y = 0; y <= R.h; y++) { ctx.beginPath(); ctx.moveTo(...P(0, y)); ctx.lineTo(...P(R.w, y)); ctx.stroke(); }
+  ctx.strokeStyle = '#9bbdc6'; ctx.lineWidth = 2; ctx.strokeRect(ox, oy, R.w * sc, R.h * sc);
+  ctx.fillStyle = '#9bbdc6'; ctx.fillText(`${R.w} × ${R.h} m · 1 m grid`, ox, oy - 11);
+  if (S.src === 'demo') { // true spots, so the estimates can be judged
+    ctx.strokeStyle = '#ffffff55'; ctx.lineWidth = 1.5;
+    for (const v of DEMO.devs) { const [x, y] = P(v.x, v.y); ctx.beginPath(); ctx.moveTo(x - 5, y - 5); ctx.lineTo(x + 5, y + 5); ctx.moveTo(x + 5, y - 5); ctx.lineTo(x - 5, y + 5); ctx.stroke(); }
+  }
+  for (const d of S.devs.values()) {
+    if (!d.pos) continue;
+    const [x, y] = P(d.pos.x, d.pos.y), col = COLOR[d.cls.kind] || '#9bbdc6', sel = S.sel === d.id;
+    ctx.fillStyle = col; ctx.globalAlpha = 0.14; ctx.beginPath(); ctx.arc(x, y, d.pos.u * sc, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.beginPath(); ctx.arc(x, y, sel ? 9 : 6, 0, 7); ctx.fill();
+    ctx.fillStyle = sel ? '#fff' : '#c8e2e8'; const lab = title(d).slice(0, 20), tw = ctx.measureText(lab).width;
+    ctx.fillText(lab, x + 10 + tw > W ? x - 10 - tw : x + 10, y);
+  }
+  R.pts.forEach((p, i) => {
+    const [x, y] = P(p.x, p.y); ctx.fillStyle = '#3fe3f2'; ctx.fillRect(x - 9, y - 9, 18, 18);
+    ctx.fillStyle = '#041018'; ctx.textAlign = 'center'; ctx.fillText(i + 1, x, y + 1); ctx.textAlign = 'start';
+  });
+  const at = R.rec || R.at;
+  if (at) {
+    const [x, y] = P(at.x, at.y), f = R.rec ? Math.min(1, (t - R.rec.t0) / 4000) : 0;
+    ctx.strokeStyle = '#ff6a3d'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x - 14, y); ctx.lineTo(x + 14, y); ctx.moveTo(x, y - 14); ctx.lineTo(x, y + 14); ctx.stroke();
+    ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, 18, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (R.rec ? f : 1)); ctx.stroke();
+  }
+  if (S.src === 'demo') { ctx.fillStyle = '#9bbdc6'; ctx.fillText('× true spots (demo only)', ox, oy + R.h * sc + 12); }
+}
+
+function frame() {
+  requestAnimationFrame(frame);
+  if (W < 80 || H < 80) return;
+  const t = now();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  try { if (S.mode === 'room') drawRoom(t); else drawPolar(t); } catch (e) { console.error(e); }
+}
+requestAnimationFrame(frame);
+
+cv.addEventListener('click', e => {
+  if (S.mode !== 'room' || !roomTf || S.room.rec) return;
+  const r = cv.getBoundingClientRect(), { sc, ox, oy } = roomTf;
+  const x = (e.clientX - r.left - ox) / sc, y = (e.clientY - r.top - oy) / sc;
+  if (x < -0.3 || y < -0.3 || x > S.room.w + 0.3 || y > S.room.h + 0.3) return;
+  S.room.at = { x: Math.max(0, Math.min(S.room.w, x)), y: Math.max(0, Math.min(S.room.h, y)) };
+  rmButtons();
+});
+
+// ---------- list ----------
+function drawList() {
+  const t = now();
+  for (const [id, d] of S.devs) if (t - d.last > 90000) S.devs.delete(id);
+  const ds = [...S.devs.values()].sort((a, b) => (t - a.last > 15000) - (t - b.last > 15000) || b.k.x - a.k.x);
+  $('edgeR').textContent = `${ds.filter(d => t - d.last < 15000).length} signals`;
+  $('edgeL').textContent = S.mode === 'room' ? 'Room map' : S.heading != null ? `Radar · facing ${Math.round(S.heading)}°` : 'Radar · no compass';
+  if (!ds.length) { $('list').innerHTML = `<p id="empty">${S.src ? 'Listening… nothing heard yet.' : 'Nothing yet. Start a scan or the demo.'}</p>`; return; }
+  $('list').innerHTML = ds.slice(0, 60).map(d => {
+    const pct = Math.max(3, Math.min(100, (d.k.x + 100) / 70 * 100)), age = (t - d.last) / 1000;
+    const dir = d.bearing != null ? `${Math.round(d.bearing)}°${d.bconf === 'weak' ? '?' : ''}` : '';
+    return `<div class="dev${S.sel === d.id ? ' sel' : ''}${age > 15 ? ' old' : ''}${d.blocked ? ' blk' : ''}" data-id="${esc(d.id)}" role="button" tabindex="0">
+      <span class="n">${esc(title(d))} <span class="s">#${tag(d.id)}</span></span><span class="r">${Math.round(d.k.x)} dBm</span>
+      <span class="s">${esc(d.name ? d.cls.label + ' · ' : '')}~${dist(d) < 1 ? dist(d).toFixed(1) : Math.round(dist(d))} m${dir ? ' · ' + dir : ''}${d.pos ? ' · placed on map' : ''} · ${rate(d, t).toFixed(1)}/s${age > 3 ? ' · ' + Math.round(age) + ' s ago' : ''}</span><span></span>
+      <span class="m"><i style="width:${pct}%;background:${d.blocked ? '#ff6a3d' : COLOR[d.cls.kind]}"></i></span></div>`;
+  }).join('');
+}
+const pick = e => { const r = e.target.closest('.dev'); if (r) { S.sel = S.sel === r.dataset.id ? null : r.dataset.id; drawList(); } };
+$('list').addEventListener('click', pick);
+$('list').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(e); } });
+
+// ---------- loops ----------
+setInterval(() => {
+  watchTick();
+  if (S.sweep && S.sweep.on) {
+    if (S.heading != null && now() - S.hT < 600) S.sweep.bins.add(Math.floor(S.heading / 10));
+    const p = S.sweep.bins.size / 36;
+    $('swBar').style.width = (p * 100).toFixed(0) + '%';
+    if (p >= 0.95) finishSweep();
+  }
+  $('swTxt').textContent = S.heading != null && now() - S.hT < 1500 ? `Compass: ${Math.round(S.heading)}°${S.src === 'demo' ? ' (simulated)' : ''}` : 'Compass: no readings';
+}, 100);
+setInterval(drawList, 500);
+
+// ---------- controls ----------
+$('bLive').onclick = startLive;
+$('bDemo').onclick = startDemo;
+$('bStop').onclick = stopAll;
+$('copyFlag').onclick = async () => { try { await navigator.clipboard.writeText($('flag').textContent); $('copyFlag').textContent = 'Copied'; } catch (e) { $('copyFlag').textContent = 'Copy failed'; } };
+$('swGo').onclick = startSweep;
+$('swDone').onclick = finishSweep;
+$('rmRec').onclick = recordHere;
+$('rmClear').onclick = () => { S.room.pts = []; S.room.at = null; for (const d of S.devs.values()) d.pos = null; rmButtons(); };
+for (const id of ['rw', 'rh']) {
+  $(id).value = id === 'rw' ? S.room.w : S.room.h;
+  $(id).onchange = () => {
+    const v = Math.max(1, Math.min(30, parseFloat($(id).value) || 4));
+    $(id).value = v; if (id === 'rw') S.room.w = v; else S.room.h = v;
+    S.room.pts = []; S.room.at = null; for (const d of S.devs.values()) d.pos = null; save(); rmButtons();
+  };
+}
+$('sens').value = S.watch.sens; $('sensV').textContent = S.watch.sens + ' dB';
+$('sens').oninput = () => { S.watch.sens = parseFloat($('sens').value); $('sensV').textContent = S.watch.sens + ' dB'; save(); };
+$('wGo').onclick = startWatch;
+$('wStop').onclick = stopWatch;
+for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => {
+  S.mode = b.dataset.m;
+  for (const o of document.querySelectorAll('.tabs button')) o.setAttribute('aria-selected', o === b);
+  for (const m of ['scan', 'sweep', 'room', 'watch']) $('p-' + m).hidden = m !== S.mode;
+  $('cap').textContent = S.mode === 'room' ? 'Squares: spots you recorded. Dots: estimated device positions, with a shaded circle for how unsure the estimate is.'
+    : S.mode === 'watch' ? 'Lines: paths being watched. An orange line means that path just got blocked.'
+    : 'Filled dots: direction known. Hollow dots: distance only, so the angle is a placeholder. Run Sweep to find directions.';
+  setState();
+};
+const pre = blocker();
+if (pre === 'noscan') { $('helpWhat').textContent = 'Live scanning needs one Chrome setting.'; $('helpFix').textContent = 'Follow the steps above, or try the demo.'; $('help').hidden = false; }
+else $('help').hidden = true;
+setState();
+}
+</script>
+</body>
+</html>
