@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pocket sonar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#050d14;--panel:#0b1b27;--line:#17303f;--ink:#e3f3f6;--mute:#8fb3bd;--cyan:#36e2f0;--hot:#ff5b3a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:760px;margin:0 auto;padding:20px 16px 48px}
+h1,.big{font-family:"Chakra Petch",system-ui,sans-serif;line-height:1.05;margin:0}
+p{margin:0}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+header{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+h1{font-size:clamp(32px,8vw,46px)}
+header p{color:var(--mute);font-size:15px;max-width:34ch}
+</style>
+<header>
+  <h1>Pocket sonar</h1>
+  <p>The speaker chirps above most people's hearing. The mic times the echoes.</p>
+</header>
+
+<style>
+.readout{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 16px;background:var(--panel);border-radius:14px 14px 0 0;border:1px solid var(--line);border-bottom:0}
+.big{font-size:clamp(44px,13vw,68px);color:var(--hot);font-variant-numeric:tabular-nums}
+.big small{font-size:.45em;color:var(--ink);margin-left:4px}
+#what{color:var(--mute);font-size:14px}
+#status{font-size:13px;color:var(--mute);text-align:end;max-width:26ch}
+#status.ok{color:var(--cyan)}
+.scope{position:relative;height:min(52vh,460px);border:1px solid var(--line);border-radius:0 0 14px 14px;overflow:hidden;background:var(--bg)}
+#wf{display:block;width:100%;height:100%}
+#ticks{position:absolute;inset:0;pointer-events:none}
+#ticks span{position:absolute;left:0;right:0;border-top:1px dashed #ffffff1f;font-size:13px;color:var(--mute);padding:1px 8px}
+.empty[hidden]{display:none}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--mute);font-size:15px}
+</style>
+<section aria-label="Sonar display">
+  <div class="readout">
+    <div>
+      <div class="big" id="dist">—</div>
+      <div id="what">Movement in front of the phone</div>
+    </div>
+    <p id="status">Press Start, then wave your hand above the bottom edge of the phone.</p>
+  </div>
+  <div class="scope">
+    <canvas id="wf" aria-label="Echo strength by distance over time"></canvas>
+    <div id="ticks"></div>
+    <div class="empty" id="empty">Distance runs downward, time scrolls left.<br>Bright streaks are things that echo.</div>
+  </div>
+</section>
+
+<style>
+.controls{display:grid;gap:14px;margin-top:16px}
+#go{min-height:56px;border:0;border-radius:12px;background:var(--cyan);color:#041018;font-weight:600;font-size:18px;cursor:pointer}
+#go.on{background:var(--hot);color:#fff}
+#help{padding:14px 16px;border-radius:12px;background:#2a0f0a;border:1px solid var(--hot)}
+#help[hidden]{display:none}
+#help b{display:block;color:#ffd2c7;margin-bottom:4px}
+#help p{color:var(--ink);font-size:15px}
+.row{display:grid;gap:6px}
+.row>span{font-size:14px;color:var(--mute)}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{flex:1 1 0;min-height:44px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-size:15px}
+.seg button[aria-pressed=true]{border-color:var(--cyan);color:var(--cyan)}
+.seg small{display:block;font-size:13px;color:var(--mute)}
+.sl{display:flex;align-items:center;gap:12px}
+.sl input{flex:1;accent-color:var(--cyan);min-height:44px}
+.sl output{width:5ch;text-align:end;font-variant-numeric:tabular-nums}
+</style>
+<section class="controls" aria-label="Controls">
+  <button id="go" type="button">Start sonar</button>
+  <div id="help" role="alert" hidden>
+    <b id="helpWhat"></b>
+    <p id="helpFix"></p>
+  </div>
+  <div class="row"><span>Show</span>
+    <div class="seg" id="view">
+      <button type="button" data-v="motion" aria-pressed="true">Movement<small>still things fade out</small></button>
+      <button type="button" data-v="echo" aria-pressed="false">All echoes<small>raw reflections</small></button>
+    </div>
+  </div>
+  <div class="row"><span>Chirp</span>
+    <div class="seg" id="band">
+      <button type="button" data-v="quiet" aria-pressed="true">Quiet<small>17.5–21 kHz</small></button>
+      <button type="button" data-v="whine" aria-pressed="false">Faint whine<small>14–18 kHz</small></button>
+      <button type="button" data-v="loud" aria-pressed="false">Loud<small>3–9 kHz</small></button>
+    </div>
+  </div>
+  <label class="row"><span>Range</span>
+    <div class="sl"><input id="range" type="range" min="0.3" max="3" step="0.1" value="1"><output id="rangeOut">1.0 m</output></div>
+  </label>
+  <label class="row"><span>Volume</span>
+    <div class="sl"><input id="vol" type="range" min="0.05" max="1" step="0.05" value="0.6"><output id="volOut">60%</output></div>
+  </label>
+</section>
+
+<style>
+.notes{margin-top:28px;display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.notes h2{font-family:"Chakra Petch",system-ui,sans-serif;font-size:22px;margin:0 0 6px}
+.notes ul{margin:0;padding-left:20px;color:var(--mute)}
+.notes li{margin-bottom:6px}
+.notes b{color:var(--ink);font-weight:600}
+</style>
+<section class="notes">
+  <div>
+    <h2>Getting a clean picture</h2>
+    <ul>
+      <li><b>Bottom edge forward.</b> The main speaker and mic sit there on most phones.</li>
+      <li><b>No Bluetooth audio.</b> Headphones add a delay and move the speaker away from the mic.</li>
+      <li><b>Nothing locks?</b> Raise the volume or try Faint whine. Some phone speakers barely play above 18 kHz.</li>
+      <li><b>Breathing test:</b> in Movement view, lay the phone on your chest or aim it at someone 30–60 cm away and hold still.</li>
+    </ul>
+  </div>
+  <div>
+    <h2>How it works</h2>
+    <ul>
+      <li>Every 80 ms the speaker plays a 6 ms frequency sweep.</li>
+      <li>The mic recording is matched against that sweep. The first, loudest copy is the sound going straight from speaker to mic, which calibrates the delay.</li>
+      <li>Later copies are echoes. 1 ms of extra delay is about 17 cm away, since sound goes out and back.</li>
+      <li>Movement view subtracts a running average of the echo pattern, including its phase, so millimetre shifts stand out.</li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<script>
+// Sonar signal core: chirp design, matched filtering, lock, echo and motion profiles.
+// Pure JS with no browser APIs, so it runs in Node for testing and inline in the page.
+
+function makeChirp(sr, f0, f1, dur) {
+  const n = Math.round(sr * dur);
+  const tx = new Float32Array(n), I = new Float32Array(n), Q = new Float32Array(n);
+  const k = (f1 - f0) / dur;
+  let e = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    const ph = 2 * Math.PI * (f0 * t + 0.5 * k * t * t);
+    const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (n - 1));
+    tx[i] = w * Math.cos(ph);
+    I[i] = tx[i];
+    Q[i] = w * Math.sin(ph);
+    e += I[i] * I[i];
+  }
+  const s = 1 / Math.sqrt(e);
+  for (let i = 0; i < n; i++) { I[i] *= s; Q[i] *= s; }
+  return { tx, I, Q, n };
+}
+
+// Quadrature matched filter: for each lag, the in-phase and quadrature correlation and its magnitude.
+function corr(x, tpl, lag0, nLags) {
+  const { I: ti, Q: tq, n } = tpl;
+  const I = new Float32Array(nLags), Q = new Float32Array(nLags), mag = new Float32Array(nLags);
+  for (let L = 0; L < nLags; L++) {
+    let si = 0, sq = 0;
+    const b = lag0 + L;
+    for (let i = 0; i < n; i++) { const v = x[b + i]; si += v * ti[i]; sq += v * tq[i]; }
+    I[L] = si; Q[L] = sq; mag[L] = Math.sqrt(si * si + sq * sq);
+  }
+  return { I, Q, mag };
+}
+
+function median(a) {
+  const step = Math.max(1, Math.floor(a.length / 512));
+  const s = [];
+  for (let i = 0; i < a.length; i += step) s.push(a[i]);
+  s.sort((p, q) => p - q);
+  return s[s.length >> 1];
+}
+
+class SonarCore {
+  constructor(sr, o) {
+    this.sr = sr;
+    this.c = 343;
+    this.size = 1 << 17;
+    this.mask = this.size - 1;
+    this.ring = new Float32Array(this.size);
+    this.latest = 0;
+    this.first = -1;
+    this.interval = Math.round(0.08 * sr);
+    this.maxLat = Math.round(0.35 * sr);
+    this.W = 24;
+    this.alpha = 0.08;
+    this.queue = [];
+    this.next = 0;
+    this.setRange(o.range || 1.5);
+    this.setBand(o.f0, o.f1);
+  }
+
+  setBand(f0, f1) {
+    f1 = Math.min(f1, this.sr / 2 * 0.94);
+    f0 = Math.min(f0, f1 - 1000);
+    this.f0 = f0; this.f1 = f1;
+    this.tpl = makeChirp(this.sr, f0, f1, 0.006);
+    this.unlock();
+  }
+
+  setRange(m) {
+    this.range = m;
+    this.R = Math.round(2 * m / this.c * this.sr);
+    this.bgI = null;
+  }
+
+  unlock() {
+    this.locked = false;
+    this.cands = [];
+    this.bgI = this.bgQ = null;
+    this.drift = 0;
+    this.weak = 0;
+    this.noiseE = this.noiseM = 0;
+  }
+
+  binToM(b) { return b / this.sr * this.c / 2; }
+  mToBin(m) { return Math.round(2 * m / this.c * this.sr); }
+
+  // Frames at which to start a chirp; call often with the current output frame.
+  schedule(now) {
+    const out = [];
+    if (this.next < now + Math.round(0.03 * this.sr)) this.next = now + Math.round(0.05 * this.sr);
+    while (this.next < now + Math.round(0.25 * this.sr)) {
+      const p = this.next;
+      // A search ping needs silence before it longer than any plausible round trip.
+      const clean = this.lastP === undefined || p - this.lastP >= this.maxLat + this.tpl.n;
+      out.push(p);
+      this.queue.push({ p, clean });
+      this.lastP = p;
+      this.next += this.locked ? this.interval : Math.round(0.42 * this.sr);
+    }
+    return out;
+  }
+
+  push(f, d) {
+    for (let i = 0; i < d.length; i++) this.ring[(f + i) & this.mask] = d[i];
+    if (f + d.length > this.latest) this.latest = f + d.length;
+    if (this.first < 0) this.first = f;
+  }
+
+  seg(a, m) {
+    const s = new Float32Array(m);
+    for (let i = 0; i < m; i++) s[i] = this.ring[(a + i) & this.mask];
+    return s;
+  }
+
+  process() {
+    const out = [], n = this.tpl.n, W = this.W;
+    while (this.queue.length) {
+      const { p, clean } = this.queue[0];
+      const need = this.locked ? p + this.L0 + W + this.R + n : p + this.maxLat + n;
+      if (this.latest < need) break;
+      this.queue.shift();
+      if (this.first < 0 || p < this.first || p < this.latest - this.size + this.maxLat + n) continue;
+      if (this.locked) out.push(this.ping(p));
+      else if (clean) out.push(this.search(p));
+    }
+    return out;
+  }
+
+  // Unlocked: find the direct speaker-to-mic arrival anywhere in the first 350 ms.
+  search(p) {
+    const n = this.tpl.n, m = this.maxLat;
+    const { mag } = corr(this.seg(p, m + n), this.tpl, 0, m);
+    let M = 0;
+    for (let i = 0; i < m; i++) if (mag[i] > M) M = mag[i];
+    let k = 0;
+    while (k < m && mag[k] < 0.6 * M) k++;
+    while (k + 1 < m && mag[k + 1] >= mag[k]) k++;
+    const snr = 20 * Math.log10(mag[k] / (median(mag) + 1e-12));
+    this.cands.push(k);
+    if (this.cands.length > 4) this.cands.shift();
+    const spread = Math.max(...this.cands) - Math.min(...this.cands);
+    if (snr > 18 && this.cands.length === 4 && spread <= 2) {
+      this.locked = true;
+      this.L0 = k;
+      this.peak = mag[k];
+      this.peakRef = mag[k];
+    }
+    return { type: 'search', snr, lag: k };
+  }
+
+  // Locked: echo profile measured from the direct arrival, plus coherent motion (static clutter removed).
+  ping(p) {
+    const n = this.tpl.n, W = this.W, R = this.R;
+    const { I, Q, mag } = corr(this.seg(p + this.L0 - W, 2 * W + R + n), this.tpl, 0, 2 * W + R);
+    let k = 0;
+    for (let i = 0; i <= 2 * W; i++) if (mag[i] > mag[k]) k = i;
+    const direct = mag[W];
+    this.peak = 0.9 * this.peak + 0.1 * mag[k];
+    const snr = 20 * Math.log10(mag[k] / (median(mag) + 1e-12));
+
+    this.weak = direct < 0.2 * this.peakRef ? this.weak + 1 : 0;
+    if (this.weak >= 10) { this.unlock(); return { type: 'lost', snr }; }
+    this.peakRef = 0.98 * this.peakRef + 0.02 * mag[k];
+
+    const dk = k - W;
+    this.drift = Math.abs(dk) >= 2 ? this.drift + 1 : 0;
+    if (this.drift >= 6) { this.L0 += dk; this.drift = 0; this.bgI = null; }
+
+    const norm = 1 / (this.peak + 1e-12);
+    const echo = new Float32Array(R), motion = new Float32Array(R);
+    const fresh = !this.bgI || this.bgI.length !== R;
+    if (fresh) { this.bgI = new Float32Array(R); this.bgQ = new Float32Array(R); this.noiseM = 0; }
+    const a = this.alpha;
+    for (let b = 0; b < R; b++) {
+      const i = I[W + b] * norm, q = Q[W + b] * norm;
+      echo[b] = mag[W + b] * norm;
+      if (fresh) { this.bgI[b] = i; this.bgQ[b] = q; continue; }
+      const di = i - this.bgI[b], dq = q - this.bgQ[b];
+      motion[b] = Math.sqrt(di * di + dq * dq);
+      this.bgI[b] += a * di; this.bgQ[b] += a * dq;
+    }
+    this.noiseE = this.track(this.noiseE, echo);
+    if (!fresh) this.noiseM = this.track(this.noiseM, motion);
+    return {
+      type: 'ping', snr, lag: this.L0, echo, motion,
+      noiseE: this.noiseE, noiseM: this.noiseM,
+      hitE: this.detect(echo, this.noiseE, this.pastDirect(echo)),
+      hitM: fresh ? null : this.detect(motion, this.noiseM, this.mToBin(0.04)),
+    };
+  }
+
+  track(prev, v) {
+    const m = median(v) + 1e-9;
+    return prev ? 0.95 * prev + 0.05 * m : m;
+  }
+
+  // First bin after the direct arrival's envelope stops falling.
+  pastDirect(v) {
+    let b = 1;
+    while (b < v.length - 1 && v[b + 1] <= v[b]) b++;
+    return Math.max(b, this.mToBin(0.05));
+  }
+
+  detect(v, noise, from) {
+    let k = -1, M = 0;
+    for (let b = from; b < v.length; b++) if (v[b] > M) { M = v[b]; k = b; }
+    if (k < 0) return null;
+    const db = 20 * Math.log10(M / noise);
+    return db > 12 ? { m: this.binToM(k), db } : null;
+  }
+}
+
+if (typeof module !== 'undefined') module.exports = { SonarCore, makeChirp, corr };
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const BANDS = { quiet: [17500, 21000], whine: [14000, 18000], loud: [3000, 9000] };
+const WORKLET = `class Tap extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(2048);this.n=0;this.s=0}
+process(ins){const c=ins[0]&&ins[0][0];if(c){if(!this.n)this.s=currentFrame;this.b.set(c,this.n);this.n+=c.length;
+if(this.n>=this.b.length){this.port.postMessage({f:this.s,d:this.b},[this.b.buffer]);this.b=new Float32Array(2048);this.n=0}}return true}}
+registerProcessor('tap',Tap);`;
+
+const st = { view: 'motion', band: 'quiet', range: 1, vol: 0.6 };
+let ctx, stream, core, gain, chirp, timer, lock, shown = null, lastHit = 0;
+
+const cv = $('wf'), g = cv.getContext('2d');
+const lut = (() => {
+  const stops = [[0, [5, 13, 20]], [0.3, [10, 60, 80]], [0.65, [54, 226, 240]], [1, [255, 255, 255]]];
+  const out = [];
+  for (let i = 0; i < 256; i++) {
+    const t = i / 255;
+    let k = 0;
+    while (k < stops.length - 2 && t > stops[k + 1][0]) k++;
+    const [t0, a] = stops[k], [t1, b] = stops[k + 1], u = (t - t0) / (t1 - t0);
+    out.push(a.map((x, j) => Math.round(x + (b[j] - x) * u)));
+  }
+  return out;
+})();
+const HOT = [255, 91, 58];
+
+function sizeCanvas() {
+  const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+  cv.width = Math.max(1, Math.round(r.width * d));
+  cv.height = Math.max(1, Math.round(r.height * d));
+  g.fillStyle = '#050d14';
+  g.fillRect(0, 0, cv.width, cv.height);
+}
+const ro = new ResizeObserver(sizeCanvas);
+ro.observe(cv);
+
+function drawTicks() {
+  const step = st.range <= 1 ? 0.25 : 0.5, out = [];
+  for (let m = step; m < st.range - 0.01; m += step)
+    out.push(`<span style="top:${(m / st.range * 100).toFixed(2)}%">${Math.round(m * 100)} cm</span>`);
+  $('ticks').innerHTML = out.join('');
+}
+
+function setStatus(text, ok) {
+  $('status').textContent = text;
+  $('status').className = ok ? 'ok' : '';
+}
+
+function draw(r) {
+  const v = st.view === 'motion' ? r.motion : r.echo;
+  const noise = (st.view === 'motion' ? r.noiseM : r.noiseE) || 1e-9;
+  const hit = st.view === 'motion' ? r.hitM : r.hitE;
+  const W = cv.width, H = cv.height, cw = Math.max(2, Math.round(3 * (devicePixelRatio || 1)));
+  g.drawImage(cv, cw, 0, W - cw, H, 0, 0, W - cw, H);
+  const col = g.createImageData(cw, H), px = col.data, n = v.length;
+  const hy = hit ? Math.round(hit.m / core.range * H) : -99, hr = Math.max(2, cw);
+  for (let y = 0; y < H; y++) {
+    const b0 = Math.floor(y / H * n), b1 = Math.max(b0 + 1, Math.floor((y + 1) / H * n));
+    let m = 0;
+    for (let b = b0; b < b1 && b < n; b++) if (v[b] > m) m = v[b];
+    const db = 20 * Math.log10(m / noise + 1e-12);
+    const c = Math.abs(y - hy) <= hr ? HOT : lut[Math.max(0, Math.min(255, Math.round((db - 3) / 30 * 255)))];
+    for (let x = 0; x < cw; x++) {
+      const o = (y * cw + x) * 4;
+      px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = 255;
+    }
+  }
+  g.putImageData(col, W - cw, 0);
+
+  const now = performance.now();
+  if (hit) {
+    shown = shown == null ? hit.m : shown * 0.6 + hit.m * 0.4;
+    lastHit = now;
+  } else if (now - lastHit > 600) shown = null;
+  $('dist').innerHTML = shown == null ? '—' : `${Math.round(shown * 100)}<small>cm</small>`;
+}
+
+function handle(r) {
+  if (r.type === 'search') {
+    setStatus(`Listening for its own chirp… ${Math.max(0, r.snr).toFixed(0)} dB`);
+  } else if (r.type === 'lost') {
+    setStatus('Lost the chirp. Turn the volume up or try another chirp.');
+    $('dist').textContent = '—';
+  } else {
+    const ms = Math.round(core.L0 / core.sr * 1000);
+    setStatus(`Locked · ${ms} ms round trip · ${r.snr.toFixed(0)} dB`, true);
+    $('empty').hidden = true;
+    draw(r);
+  }
+}
+
+function tick() {
+  const now = Math.round(ctx.currentTime * ctx.sampleRate);
+  for (const f of core.schedule(now)) {
+    const s = ctx.createBufferSource();
+    s.buffer = chirp;
+    s.connect(gain);
+    s.start(f / ctx.sampleRate);
+  }
+  for (const r of core.process()) handle(r);
+}
+
+function makeBuffer() {
+  const tx = core.tpl.tx;
+  chirp = ctx.createBuffer(1, tx.length, ctx.sampleRate);
+  chirp.getChannelData(0).set(tx);
+}
+
+const phone = /Android|iPhone|iPad/i.test(navigator.userAgent);
+const HELP = {
+  framed: ['This page is open inside another app\'s preview, and that preview blocks the microphone.',
+    'Open the page\'s https:// link directly in Chrome.'],
+  local: ['Chrome blocks the microphone for pages opened from your phone\'s storage. It never even asks.',
+    'Open the page from its https:// link. On a laptop, opening the file in Chrome works.'],
+  insecure: ['The microphone only works on pages loaded over https://.',
+    'Open the page from its https:// link.'],
+  denied: ['Chrome has this page\'s microphone set to Block, so it won\'t ask again.',
+    'Tap the icon left of the address, then Permissions, and set Microphone to Allow (or tap Reset permissions). Then press Start again.'],
+  refused: ['Chrome didn\'t get the microphone.',
+    'If you tapped Allow, Android itself may be blocking Chrome: open Settings, Apps, Chrome, Permissions, and allow Microphone. Otherwise press Start and choose Allow.'],
+  nomic: ['No microphone was found.', 'Plug one in or try another device.'],
+  busy: ['Another app is using the microphone.', 'Close calls or recorders and press Start again.'],
+};
+
+function showHelp(key, extra) {
+  const [what, fix] = HELP[key];
+  $('help').hidden = false;
+  $('helpWhat').textContent = what;
+  $('helpFix').textContent = extra ? `${fix} (${extra})` : fix;
+  setStatus('Microphone not available. See below.');
+}
+
+function blocker() {
+  let framed = false;
+  try { framed = window.top !== window.self; } catch (e) { framed = true; }
+  if (framed) return 'framed';
+  if (location.protocol === 'content:' || (location.protocol === 'file:' && phone)) return 'local';
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) return 'insecure';
+  return null;
+}
+
+async function start() {
+  $('help').hidden = true;
+  const why = blocker();
+  if (why) return showHelp(why);
+  const AC = window.AudioContext || window.webkitAudioContext;
+  ctx = new AC({ latencyHint: 'interactive' });
+  ctx.resume();
+  try {
+    const p = await navigator.permissions?.query({ name: 'microphone' });
+    if (p?.state === 'denied') { ctx.close(); ctx = null; return showHelp('denied'); }
+  } catch (e) { /* permission query unsupported: just ask */ }
+  setStatus('Chrome will ask to use the microphone: choose Allow.');
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }
+    });
+  } catch (e) {
+    ctx.close();
+    ctx = null;
+    const key = { NotAllowedError: 'refused', SecurityError: 'insecure', NotFoundError: 'nomic', NotReadableError: 'busy' }[e.name];
+    return key ? showHelp(key) : setStatus(`Could not open the microphone: ${e.message}`);
+  }
+  try {
+    const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
+    await ctx.audioWorklet.addModule(url);
+  } catch (e) {
+    stream.getTracks().forEach(t => t.stop());
+    ctx.close();
+    ctx = null;
+    setStatus(`This browser can't run the audio processor: ${e.message}. Update Chrome and try again.`);
+    return;
+  }
+  const [f0, f1] = BANDS[st.band];
+  core = new SonarCore(ctx.sampleRate, { f0, f1, range: st.range });
+  const src = ctx.createMediaStreamSource(stream);
+  const tap = new AudioWorkletNode(ctx, 'tap', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+  const mute = ctx.createGain();
+  mute.gain.value = 0;
+  src.connect(tap).connect(mute).connect(ctx.destination);
+  tap.port.onmessage = e => core.push(e.data.f, e.data.d);
+  gain = ctx.createGain();
+  gain.gain.value = st.vol;
+  gain.connect(ctx.destination);
+  makeBuffer();
+  timer = setInterval(tick, 25);
+  try { lock = await navigator.wakeLock?.request('screen'); } catch (e) { lock = null; }
+  $('go').textContent = 'Stop';
+  $('go').classList.add('on');
+  setStatus(`Listening for its own chirp… (${(ctx.sampleRate / 1000).toFixed(1)} kHz audio)`);
+}
+
+function stop() {
+  clearInterval(timer);
+  stream?.getTracks().forEach(t => t.stop());
+  ctx?.close();
+  lock?.release?.();
+  ctx = core = stream = lock = null;
+  shown = null;
+  $('go').textContent = 'Start sonar';
+  $('go').classList.remove('on');
+  $('dist').textContent = '—';
+  setStatus('Stopped.');
+}
+
+$('go').addEventListener('click', () => (ctx ? stop() : start()));
+
+for (const id of ['view', 'band']) {
+  $(id).addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    for (const x of $(id).querySelectorAll('button')) x.setAttribute('aria-pressed', x === b);
+    st[id] = b.dataset.v;
+    if (id === 'band' && core) {
+      core.setBand(...BANDS[st.band]);
+      makeBuffer();
+    }
+    $('what').textContent = st.view === 'motion' ? 'Movement in front of the phone' : 'Strongest echo';
+    shown = null;
+  });
+}
+
+$('range').addEventListener('input', e => {
+  st.range = +e.target.value;
+  $('rangeOut').textContent = `${st.range.toFixed(1)} m`;
+  core?.setRange(st.range);
+  drawTicks();
+});
+$('vol').addEventListener('input', e => {
+  st.vol = +e.target.value;
+  $('volOut').textContent = `${Math.round(st.vol * 100)}%`;
+  if (gain) gain.gain.value = st.vol;
+});
+
+drawTicks();
+if (blocker()) showHelp(blocker());
+}
+</script>
+</body>
+</html>
