@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sonar Pong</title>
+<meta name="theme-color" content="#06121b">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#06121b;--panel:#0d2230;--line:#1d3d50;--ink:#e6f5f8;--mute:#9bbdc6;--cyan:#3fe3f2;--hot:#ff6a3d}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2,.big{font-family:"Chakra Petch",system-ui,sans-serif;line-height:1.05;margin:0}
+p{margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#lobby{max-width:560px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom))}
+#lobby h1{font-size:44px}
+#lobby h1 span{color:var(--hot)}
+.lede{color:var(--mute);margin-top:8px;font-size:17px}
+.hero{display:block;width:100%;height:auto;margin:18px 0 6px}
+.label{font-size:14px;color:var(--mute);margin:18px 0 8px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg button{min-height:56px;border-radius:12px;border:1px solid var(--line);background:var(--panel);text-align:start;padding:8px 12px;font-weight:600}
+.seg button small{display:block;font-weight:400;font-size:13px;color:var(--mute)}
+.seg button[aria-pressed=true]{border-color:var(--cyan);box-shadow:inset 0 0 0 1px var(--cyan)}
+.slider{display:grid;grid-template-columns:7em 1fr 3.5em;align-items:center;gap:10px;font-size:15px;margin-top:6px}
+.slider output{text-align:end;color:var(--mute);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--cyan);height:32px}
+.join{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:22px}
+.join button{min-height:84px;border-radius:16px;border:0;font-family:"Chakra Petch",system-ui,sans-serif;font-size:24px;font-weight:700;color:#041018}
+.join button small{display:block;font:400 13px/1.3 Inter,system-ui,sans-serif;opacity:.8}
+#p1{background:var(--ink)}
+#p2{background:var(--cyan)}
+#err{margin-top:14px;padding:10px 12px;border-radius:10px;background:#3a1408;color:#ffd2c2;font-size:15px}
+#err:empty{display:none}
+.how{margin:22px 0 0;padding-left:22px;display:grid;gap:6px;color:var(--mute);font-size:15px}
+.how b{color:var(--ink)}
+</style>
+<section id="lobby">
+  <h1>Sonar <span>Pong</span></h1>
+  <p class="lede">Two phones, one table, no internet. Each paddle sings its position as a tone and the other phone listens.</p>
+  <svg class="hero" viewBox="0 0 520 150" aria-hidden="true">
+    <rect x="20" y="20" width="110" height="120" rx="16" fill="#0d2230" stroke="#1d3d50"/>
+    <rect x="390" y="20" width="110" height="120" rx="16" fill="#0d2230" stroke="#1d3d50"/>
+    <rect x="45" y="112" width="60" height="8" rx="4" fill="#e6f5f8"/>
+    <rect x="415" y="40" width="60" height="8" rx="4" fill="#3fe3f2"/>
+    <circle cx="75" cy="70" r="7" fill="#ff6a3d"/>
+    <circle cx="445" cy="85" r="7" fill="#ff6a3d" opacity=".5"/>
+    <g fill="none" stroke-width="3" stroke-linecap="round">
+      <path d="M150 55 q14 25 0 50" stroke="#e6f5f8" opacity=".9"/>
+      <path d="M172 42 q22 38 0 76" stroke="#e6f5f8" opacity=".55"/>
+      <path d="M194 30 q30 50 0 100" stroke="#e6f5f8" opacity=".25"/>
+      <path d="M370 55 q-14 25 0 50" stroke="#3fe3f2" opacity=".9"/>
+      <path d="M348 42 q-22 38 0 76" stroke="#3fe3f2" opacity=".55"/>
+      <path d="M326 30 q-30 50 0 100" stroke="#3fe3f2" opacity=".25"/>
+    </g>
+    <text x="260" y="72" fill="#9bbdc6" font-size="14" text-anchor="middle" font-family="Inter,sans-serif">low tones →</text>
+    <text x="260" y="96" fill="#9bbdc6" font-size="14" text-anchor="middle" font-family="Inter,sans-serif">← high tones</text>
+  </svg>
+
+  <p class="label">Sound (both phones must match)</p>
+  <div class="seg" id="mode">
+    <button type="button" data-v="loud" aria-pressed="true">Beeps<small>2.9–5.75 kHz, most reliable</small></button>
+    <button type="button" data-v="quiet" aria-pressed="false">Near-silent<small>17–19.85 kHz, hardware permitting</small></button>
+  </div>
+
+  <div class="slider"><label for="vol">Volume</label><input id="vol" type="range" min="0.05" max="1" step="0.05" value="0.5"><output id="volO">50%</output></div>
+  <div class="slider"><label for="thr">Ear threshold</label><input id="thr" type="range" min="6" max="30" step="1" value="14"><output id="thrO">14 dB</output></div>
+
+  <div class="join">
+    <button type="button" id="p1">Player 1<small>sends low tones</small></button>
+    <button type="button" id="p2">Player 2<small>sends high tones</small></button>
+  </div>
+  <p id="err" role="alert"></p>
+
+  <ol class="how">
+    <li>Open this on both phones and pick the <b>same sound</b>.</li>
+    <li>One phone takes <b>Player 1</b>, the other <b>Player 2</b>. Allow the microphone.</li>
+    <li>Put the phones within about an arm's length, media volume up, nothing covering the bottom speaker and mic.</li>
+    <li>When both show <b>Linked</b>, either player taps <b>Start</b>. First to 7.</li>
+  </ol>
+</section>
+
+<style>
+#game{position:fixed;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--bg);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px}
+.score{display:flex;align-items:baseline;gap:10px;font-family:"Chakra Petch",system-ui,sans-serif;font-size:30px;font-variant-numeric:tabular-nums}
+.score small{font:400 13px Inter,system-ui,sans-serif;color:var(--mute)}
+#sThem{color:var(--cyan)}
+#link{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+#link i{width:10px;height:10px;border-radius:50%;background:#3a5f72}
+#link.on i{background:var(--cyan);box-shadow:0 0 10px var(--cyan)}
+#link.on{color:var(--ink)}
+#cv{display:block;width:100%;height:100%;touch-action:none}
+.bottom{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:8px 12px 12px}
+#spec{display:block;width:100%;height:44px;border-radius:8px;background:var(--panel)}
+.bottom button{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-weight:600}
+#startBtn{background:var(--hot);border-color:var(--hot);color:#160500}
+</style>
+<section id="game" hidden aria-label="Sonar Pong game">
+  <div class="top">
+    <div class="score"><span id="sMe">0</span><small>you</small><span id="sThem">0</span><small>them</small></div>
+    <div id="link" aria-live="polite"><i></i><span id="linkT">Listening…</span></div>
+  </div>
+  <canvas id="cv" aria-label="Pong field. Drag anywhere to move your paddle."></canvas>
+  <div class="bottom">
+    <canvas id="spec" aria-label="What the microphone hears"></canvas>
+    <button type="button" id="startBtn">Start</button>
+    <button type="button" id="leave">Leave</button>
+  </div>
+</section>
+
+<script id="core">
+// Shared game + protocol logic. Pure functions, no DOM, so it can be tested in Node.
+const Core = (() => {
+  // Field: x across (0..1), y along (0..H). Player 0 defends y=0, player 1 defends y=H.
+  const H = 1.6, PW = 0.11, R = 0.018, WIN = 7, BASE = 0.95, MAXSPD = 2.3;
+  // Each player owns 28 tones: 16 paddle positions, 7 hit angles, 4 misses (score checksum), start.
+  const NP = 16, NH = 7, T_HIT = NP, T_MISS = NP + NH, NM = 4, T_START = T_MISS + NM, NT = T_START + 1;
+  // Player 0 sits low, player 1 high. Player 0's 2nd harmonics (>= 5800 Hz) land above player 1's band.
+  const BANDS = { loud: [[2900, 50], [4400, 50]], quiet: [[17000, 50], [18500, 50]] };
+  const freq = (mode, p, i) => BANDS[mode][p][0] + i * BANDS[mode][p][1];
+
+  const fold = u => { const L = 1 - 2 * R, P = 2 * L, m = (((u - R) % P) + P) % P; return R + (m <= L ? m : P - m); };
+  const plane = p => (p === 0 ? 0 : H);
+  const towards = b => (b.vy < 0 ? 0 : 1);
+  const posAt = (b, t) => { const dt = (t - b.t0) / 1000; return { x: fold(b.x0 + b.vx * dt), y: b.y0 + b.vy * dt }; };
+  const arrival = b => b.t0 + (plane(towards(b)) - b.y0) / b.vy * 1000;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const padLevel = x => clamp(Math.round((x - PW) / (1 - 2 * PW) * (NP - 1)), 0, NP - 1);
+  const levelX = l => PW + l / (NP - 1) * (1 - 2 * PW);
+  const hitSlot = (xa, px) => { const d = (xa - px) / (PW + R); return Math.abs(d) > 1 ? -1 : clamp(Math.round((d + 1) / 2 * (NH - 1)), 0, NH - 1); };
+  const bounce = (p, slot, t, xa, hits) => {
+    const spd = Math.min(MAXSPD, BASE * (1 + 0.07 * hits)), a = (slot - (NH - 1) / 2) / ((NH - 1) / 2) * 0.95;
+    return { x0: xa, y0: plane(p), vx: spd * Math.sin(a), vy: (p === 0 ? 1 : -1) * spd * Math.cos(a), t0: t, hits };
+  };
+  const SERVE = [0.35, -0.25, 0.15, -0.4, 0.3, -0.1, 0.45, -0.3];
+  const serve = (toward, total, t) => {
+    const a = SERVE[total % SERVE.length], spd = BASE * 0.85;
+    return { x0: 0.5, y0: H / 2, vx: spd * Math.sin(a), vy: (toward === 0 ? -1 : 1) * spd * Math.cos(a), t0: t, hits: 0 };
+  };
+
+  // Find the loudest of player p's tones in a dB spectrum and how far it stands above the band's noise floor.
+  function decode(db, binHz, mode, p) {
+    let best = -1, bd = -Infinity;
+    for (let i = 0; i < NT; i++) {
+      const b = Math.round(freq(mode, p, i) / binHz), v = Math.max(db[b - 1], db[b], db[b + 1]);
+      if (v > bd) { bd = v; best = i; }
+    }
+    const lo = Math.max(0, Math.round(freq(mode, p, 0) / binHz) - 8), hi = Math.min(db.length, Math.round(freq(mode, p, NT - 1) / binHz) + 9);
+    const s = Array.from(db.subarray(lo, hi), v => Math.max(v, -160)).sort((a, b) => a - b);
+    return { idx: best, snr: Math.max(bd, -160) - s[s.length >> 1] };
+  }
+
+  // Debounces detections: paddle tones need 2 frames in a row, events fire once per burst.
+  function Receiver() {
+    return { last: -1, streak: 0, seen: -1e9, lastEv: {},
+      feed(idx, ok, now) {
+        const out = {};
+        if (!ok) { this.streak = 0; this.last = -1; return out; }
+        if (idx === this.last) this.streak++; else { this.last = idx; this.streak = 1; }
+        this.seen = now;
+        if (idx < NP) { if (this.streak >= 2) out.level = idx; }
+        else if (this.streak === 2 && now - (this.lastEv[idx] ?? -1e9) > 700) { this.lastEv[idx] = now; out.event = idx; }
+        return out;
+      } };
+  }
+
+  // Plays the paddle tone, interrupted by event bursts. Each event is sent twice.
+  function Transmitter() {
+    return { q: [], cur: null, until: 0,
+      send(i) { this.q.push(i, -1, i); },
+      tone(now, level) {
+        if (this.cur === null || now >= this.until) {
+          if (this.q.length) { this.cur = this.q.shift(); this.until = now + (this.cur < 0 ? 70 : 160); } else this.cur = null;
+        }
+        return this.cur === null || this.cur < 0 ? level : this.cur;
+      } };
+  }
+
+  // One phone's view of the match. The defending phone decides hit or miss and announces it.
+  function Match(role, send) {
+    const m = { role, score: [0, 0], phase: 'idle', ball: null, ghost: null, serveAt: 0, toward: 0, waitSince: 0, winner: -1, rings: [], note: '', noteUntil: 0,
+      say(s, t) { m.note = s; m.noteUntil = t + 2500; },
+      start(t) { m.score = [0, 0]; m.winner = -1; m.ball = null; m.ghost = null; m.phase = 'serve'; m.toward = 0; m.serveAt = t + 2500; },
+      startLocal(t) { send(T_START); m.start(t); },
+      hit(p, slot, t, xa, hits) { m.ball = bounce(p, slot, t, xa, hits); m.phase = 'play'; m.rings.push({ p, t }); },
+      miss(loser, t, check) {
+        if (m.ball) m.ghost = { b: m.ball, until: t + 700 };
+        const w = 1 - loser; m.ball = null; m.score[w]++; m.rings.push({ p: loser, t, miss: true });
+        // The loser's phone sends the new score mod 4: catch up on a miss we never heard, or undo a double count.
+        if (check != null) { const d = (check - m.score[w] % NM + NM) % NM; if (d === NM - 1) m.score[w]--; else m.score[w] += d; }
+        if (m.score[1 - loser] >= WIN) { m.phase = 'over'; m.winner = 1 - loser; }
+        else { m.phase = 'serve'; m.toward = loser; m.serveAt = t + 1600; }
+      },
+      tick(now, myX) {
+        if (m.phase === 'serve' && now >= m.serveAt) { m.ball = serve(m.toward, m.score[0] + m.score[1], m.serveAt); m.phase = 'play'; }
+        if (m.phase === 'play') {
+          const ta = arrival(m.ball);
+          if (now >= ta) {
+            if (towards(m.ball) === role) {
+              const xa = posAt(m.ball, ta).x, s = hitSlot(xa, myX);
+              if (s >= 0) { send(T_HIT + s); m.hit(role, s, ta, xa, m.ball.hits + 1); }
+              else { m.miss(role, ta); send(T_MISS + m.score[1 - role] % NM); }
+            } else { m.phase = 'wait'; m.waitSince = now; }
+          }
+        }
+        if (m.phase === 'wait' && now - m.waitSince > 3200) {
+          const b = m.ball; m.hit(1 - role, (NH - 1) / 2, now, posAt(b, arrival(b)).x, b.hits + 1);
+          m.say('Missed their signal, carrying on', now);
+        }
+      },
+      event(i, t, oppX) {
+        const o = 1 - role;
+        if (i === T_START) { m.start(t); return; }
+        if (m.phase === 'idle' || m.phase === 'over') return;
+        if (i >= T_MISS && i < T_MISS + NM) { m.miss(o, t, i - T_MISS); return; }
+        if (i >= T_HIT && i < T_MISS) {
+          const b = m.ball; let xa, h;
+          if (b && towards(b) === o && (m.phase === 'play' || m.phase === 'wait')) { xa = posAt(b, arrival(b)).x; h = b.hits + 1; }
+          else { xa = clamp(oppX, R, 1 - R); h = (b ? b.hits : 0) + 1; }
+          m.hit(o, i - T_HIT, t, xa, h);
+        }
+      } };
+    return m;
+  }
+
+  return { H, PW, R, WIN, NP, NH, NM, NT, T_HIT, T_MISS, T_START, BANDS, freq, fold, plane, towards, posAt, arrival, padLevel, levelX, hitSlot, decode, Receiver, Transmitter, Match };
+})();
+if (typeof module !== 'undefined') module.exports = Core;
+</script>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const C = Core;
+const LAT = 90; // ms: average delay between a tone starting and being decoded on the other phone
+
+let mode = 'loud', vol = 0.5, thr = 14;
+try { const s = JSON.parse(localStorage.getItem('sonarPong') || '{}'); mode = s.mode || mode; vol = s.vol ?? vol; thr = s.thr ?? thr; } catch (e) {}
+const save = () => { try { localStorage.setItem('sonarPong', JSON.stringify({ mode, vol, thr })); } catch (e) {} };
+
+// ---- lobby controls ----
+const modeBtns = [...document.querySelectorAll('#mode button')];
+const paintMode = () => modeBtns.forEach(b => b.setAttribute('aria-pressed', b.dataset.v === mode));
+modeBtns.forEach(b => b.addEventListener('click', () => { mode = b.dataset.v; paintMode(); save(); }));
+paintMode();
+$('vol').value = vol; $('thr').value = thr;
+const paintSliders = () => { $('volO').textContent = Math.round(vol * 100) + '%'; $('thrO').textContent = thr + ' dB'; };
+$('vol').addEventListener('input', e => { vol = +e.target.value; paintSliders(); save(); });
+$('thr').addEventListener('input', e => { thr = +e.target.value; paintSliders(); save(); });
+paintSliders();
+
+// ---- audio ----
+let ctx = null, stream = null, osc = null, outGain = null, analyser = null, fbuf = null, binHz = 1, curF = 0;
+async function startAudio() {
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw new Error('insecure');
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  await ctx.resume();
+  stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+  const src = ctx.createMediaStreamSource(stream);
+  analyser = ctx.createAnalyser();
+  analyser.fftSize = 4096; analyser.smoothingTimeConstant = 0; analyser.minDecibels = -130; analyser.maxDecibels = 0;
+  src.connect(analyser);
+  const sink = ctx.createGain(); sink.gain.value = 0; analyser.connect(sink); sink.connect(ctx.destination);
+  fbuf = new Float32Array(analyser.frequencyBinCount);
+  binHz = ctx.sampleRate / analyser.fftSize;
+  osc = ctx.createOscillator(); osc.type = 'sine';
+  outGain = ctx.createGain(); outGain.gain.value = 0;
+  osc.connect(outGain); outGain.connect(ctx.destination); osc.start();
+  curF = 0;
+}
+function stopAudio() {
+  try { stream?.getTracks().forEach(t => t.stop()); } catch (e) {}
+  try { ctx?.close(); } catch (e) {}
+  ctx = stream = osc = outGain = analyser = null;
+}
+function setTone(i) {
+  const f = C.freq(mode, role, i);
+  if (f !== curF) { osc.frequency.setValueAtTime(f, ctx.currentTime); curF = f; }
+}
+
+// ---- state ----
+let role = 0, match = null, tx = null, rx = null, raf = 0, lastT = 0, snrShown = 0, wake = null;
+const me = { x: 0.5 }, opp = { x: 0.5, shown: 0.5 };
+const keys = { l: false, r: false };
+
+async function join(r) {
+  role = r; $('err').textContent = '';
+  try { await startAudio(); }
+  catch (e) {
+    stopAudio();
+    $('err').textContent = e.message === 'insecure'
+      ? 'The microphone is only available on a secure page. Use the Android app, or open this over https.'
+      : 'Could not use the microphone (' + (e.name || e.message) + '). Allow microphone access and try again.';
+    return;
+  }
+  if (ctx.sampleRate / 2 < C.freq(mode, 1, C.NT - 1) + 400) {
+    stopAudio(); $('err').textContent = 'This device records at ' + ctx.sampleRate + ' Hz, too low for near-silent mode. Pick Beeps.'; return;
+  }
+  tx = C.Transmitter(); rx = C.Receiver(); match = C.Match(role, i => tx.send(i));
+  me.x = 0.5; opp.x = opp.shown = 0.5;
+  $('lobby').hidden = true; $('game').hidden = false;
+  resize();
+  outGain.gain.setTargetAtTime(vol, ctx.currentTime, 0.03);
+  try { wake = await navigator.wakeLock?.request('screen'); } catch (e) {}
+  lastT = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
+}
+function leave() {
+  cancelAnimationFrame(raf); stopAudio(); match = null;
+  try { wake?.release(); } catch (e) {}
+  $('game').hidden = true; $('lobby').hidden = false;
+}
+$('p1').addEventListener('click', () => join(0));
+$('p2').addEventListener('click', () => join(1));
+$('leave').addEventListener('click', leave);
+$('startBtn').addEventListener('click', () => { if (match) match.startLocal(performance.now()); });
+document.addEventListener('visibilitychange', () => {
+  if (!ctx) return;
+  if (document.hidden) outGain.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
+  else { ctx.resume(); outGain.gain.setTargetAtTime(vol, ctx.currentTime, 0.03); }
+});
+
+// ---- input ----
+const cv = $('cv'), g = cv.getContext('2d');
+let W = 0, Hs = 0, fw = 0, fh = 0, fx = 0, fy = 0, dragging = false;
+const toCanon = clientX => { const r = cv.getBoundingClientRect(), u = (clientX - r.left - fx) / fw; return role ? 1 - u : u; };
+const moveTo = x => { me.x = Math.max(C.PW, Math.min(1 - C.PW, x)); };
+cv.addEventListener('pointerdown', e => { dragging = true; cv.setPointerCapture(e.pointerId); moveTo(toCanon(e.clientX)); });
+cv.addEventListener('pointermove', e => { if (dragging || e.pointerType === 'mouse') moveTo(toCanon(e.clientX)); });
+cv.addEventListener('pointerup', () => { dragging = false; });
+cv.addEventListener('pointercancel', () => { dragging = false; });
+addEventListener('keydown', e => { if (e.key === 'ArrowLeft') keys.l = true; if (e.key === 'ArrowRight') keys.r = true; });
+addEventListener('keyup', e => { if (e.key === 'ArrowLeft') keys.l = false; if (e.key === 'ArrowRight') keys.r = false; });
+
+// ---- drawing ----
+const sx = x => fx + (role ? 1 - x : x) * fw;
+const sy = y => fy + (role ? y / C.H : 1 - y / C.H) * fh;
+function resize() {
+  const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+  W = r.width; Hs = r.height;
+  cv.width = Math.round(W * d); cv.height = Math.round(Hs * d); g.setTransform(d, 0, 0, d, 0, 0);
+  fh = Math.min(Hs - 64, (W - 24) * C.H); fw = fh / C.H; fx = (W - fw) / 2; fy = (Hs - fh) / 2;
+  const sp = $('spec'), sr = sp.getBoundingClientRect();
+  sp.width = Math.round(sr.width * d); sp.height = Math.round(sr.height * d);
+}
+const ro = new ResizeObserver(() => { if (!$('game').hidden) resize(); });
+ro.observe(cv);
+
+function paddle(p, x, color) {
+  const py = sy(C.plane(p)), out = py > fy + fh / 2 ? 1 : -1, rp = C.R * fw, th = 10;
+  const w = 2 * C.PW * fw, y = out > 0 ? py + rp : py - rp - th;
+  g.fillStyle = color; g.beginPath(); g.roundRect(sx(x) - w / 2, y, w, th, 5); g.fill();
+}
+function draw(now) {
+  g.clearRect(0, 0, W, Hs);
+  g.fillStyle = '#0d2230'; g.beginPath(); g.roundRect(fx - 6, fy - 22, fw + 12, fh + 44, 14); g.fill();
+  g.strokeStyle = '#1d3d50'; g.lineWidth = 2; g.setLineDash([8, 10]);
+  g.beginPath(); g.moveTo(fx, fy + fh / 2); g.lineTo(fx + fw, fy + fh / 2); g.stroke(); g.setLineDash([]);
+  g.beginPath(); g.moveTo(fx, fy - 18); g.lineTo(fx, fy + fh + 18); g.moveTo(fx + fw, fy - 18); g.lineTo(fx + fw, fy + fh + 18); g.stroke();
+
+  // big faint scores
+  g.font = `700 ${Math.round(fw * 0.32)}px "Chakra Petch", system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#e6f5f812'; g.fillText(match.score[role], fx + fw / 2, fy + fh * 0.75);
+  g.fillStyle = '#3fe3f214'; g.fillText(match.score[1 - role], fx + fw / 2, fy + fh * 0.25);
+
+  // sonar pings when a player hits or misses
+  match.rings = match.rings.filter(r => now - r.t < 800);
+  for (const r of match.rings) {
+    const k = (now - r.t) / 800, x = r.p === role ? me.x : opp.shown;
+    g.strokeStyle = r.miss ? `rgba(255,106,61,${1 - k})` : r.p === role ? `rgba(230,245,248,${(1 - k) * 0.8})` : `rgba(63,227,242,${(1 - k) * 0.8})`;
+    g.lineWidth = 3; g.beginPath(); g.arc(sx(x), sy(C.plane(r.p)), 8 + k * fw * 0.7, 0, Math.PI * 2); g.stroke();
+  }
+
+  const linked = now - rx.seen < 700;
+  paddle(1 - role, opp.shown, linked ? '#3fe3f2' : '#3fe3f244');
+  paddle(role, me.x, '#e6f5f8');
+
+  // ball, or the ball flying out after a miss
+  let b = null, t = now;
+  if (match.ball) { b = match.ball; if (match.phase === 'wait') t = C.arrival(b); }
+  else if (match.ghost && now < match.ghost.until) b = match.ghost.b;
+  if (b) {
+    const p = C.posAt(b, t);
+    g.shadowColor = '#ff6a3d'; g.shadowBlur = 18; g.fillStyle = '#ff6a3d';
+    g.beginPath(); g.arc(sx(p.x), sy(p.y), C.R * fw * 1.15, 0, Math.PI * 2); g.fill(); g.shadowBlur = 0;
+  }
+
+  // centre message
+  let msg = '', sub = '';
+  if (match.phase === 'idle') { msg = linked ? 'Linked' : 'Listening…'; sub = linked ? 'Tap Start when you are both ready' : 'Waiting to hear the other phone'; }
+  else if (match.phase === 'serve') { msg = String(Math.max(1, Math.ceil((match.serveAt - now) / 1000))); }
+  else if (match.phase === 'over') { msg = match.winner === role ? 'You win' : 'They win'; sub = 'Tap Rematch to play again'; }
+  if (!msg && now < match.noteUntil) sub = match.note;
+  g.fillStyle = '#e6f5f8'; g.font = `700 ${Math.round(Math.min(56, fw * 0.16))}px "Chakra Petch", system-ui, sans-serif`;
+  if (msg) g.fillText(msg, fx + fw / 2, fy + fh / 2 - (sub ? 22 : 0));
+  if (sub) { g.fillStyle = '#9bbdc6'; g.font = '15px Inter, system-ui, sans-serif'; g.fillText(sub, fx + fw / 2, fy + fh / 2 + (msg ? 22 : 0)); }
+}
+
+const sp = $('spec'), sg = sp.getContext('2d');
+function drawSpec() {
+  const w = sp.width, h = sp.height, lo = C.freq(mode, 0, 0) - 150, hi = C.freq(mode, 1, C.NT - 1) + 150;
+  const split = (C.freq(mode, 0, C.NT - 1) + C.freq(mode, 1, 0)) / 2;
+  sg.clearRect(0, 0, w, h);
+  for (let x = 0; x < w; x += 2) {
+    const f = lo + x / w * (hi - lo), v = Math.max(0, Math.min(1, (fbuf[Math.round(f / binHz)] + 115) / 85));
+    const mine = (f < split) === (role === 0);
+    sg.fillStyle = mine ? '#9bbdc655' : '#3fe3f2';
+    sg.fillRect(x, h - v * h, 2, v * h);
+  }
+}
+
+function hud(now) {
+  const linked = now - rx.seen < 700;
+  $('link').classList.toggle('on', linked);
+  $('linkT').textContent = linked ? `Linked · ${Math.round(snrShown)} dB` : 'Listening…';
+  $('sMe').textContent = match.score[role]; $('sThem').textContent = match.score[1 - role];
+  const showStart = match.phase === 'idle' || match.phase === 'over';
+  $('startBtn').hidden = !showStart;
+  $('startBtn').textContent = match.phase === 'over' ? 'Rematch' : 'Start';
+}
+
+function frame() {
+  const now = performance.now(), dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+  const dir = (keys.r ? 1 : 0) - (keys.l ? 1 : 0);
+  if (dir) moveTo(me.x + dir * (role ? -1 : 1) * 1.4 * dt);
+
+  // listen
+  analyser.getFloatFrequencyData(fbuf);
+  const r = C.decode(fbuf, binHz, mode, 1 - role), ok = r.snr >= thr;
+  snrShown += ((ok ? r.snr : 0) - snrShown) * 0.1;
+  const o = rx.feed(r.idx, ok, now);
+  if (o.level != null) opp.x = C.levelX(o.level);
+  if (o.event != null) match.event(o.event, now - LAT, opp.x);
+
+  // speak
+  setTone(tx.tone(now, C.padLevel(me.x)));
+
+  match.tick(now, me.x);
+  opp.shown += (opp.x - opp.shown) * Math.min(1, dt * 14);
+  draw(now); drawSpec(); hud(now);
+  raf = requestAnimationFrame(frame);
+}
+}
+</script>
+</body>
+</html>

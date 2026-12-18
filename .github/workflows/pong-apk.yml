@@ -1,0 +1,51 @@
+name: Sonar Pong APK
+
+on:
+  push:
+    branches: [main, sonar-pong]
+    paths:
+      - 'pong/**'
+      - 'android/**'
+      - '.github/workflows/pong-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build APK
+        working-directory: android
+        run: gradle --no-daemon assembleRelease
+
+      - name: Name the APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk SonarPong.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SonarPong-apk
+          path: SonarPong.apk
+
+      - name: Publish a release with the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="pong-v${{ github.run_number }}"
+          gh release create "$tag" SonarPong.apk \
+            --target "${{ github.sha }}" \
+            --title "Sonar Pong build ${{ github.run_number }}" \
+            --notes "Install SonarPong.apk on both phones (allow installs from your browser or file manager when Android asks). Open it, pick the same sound on both, one phone Player 1, the other Player 2. Built from ${{ github.ref_name }} @ ${{ github.sha }}." \
+            --latest

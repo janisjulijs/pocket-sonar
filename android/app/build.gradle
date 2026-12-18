@@ -1,0 +1,53 @@
+plugins {
+    id 'com.android.application'
+}
+
+def run = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+
+android {
+    namespace 'com.janisjulijs.sonarpong'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.janisjulijs.sonarpong'
+        minSdk 24
+        targetSdk 34
+        versionCode run
+        versionName "1.0.${run}"
+    }
+
+    // The game page lives in /pong at the repo root and is bundled as the app's assets.
+    sourceSets {
+        main.assets.srcDirs = ['../../pong']
+    }
+
+    // A shared key committed to the repo, so every build can install over the last one.
+    // Fine for sideloading between your own phones; use a private key before any store release.
+    signingConfigs {
+        sideload {
+            storeFile file('sideload.keystore')
+            storePassword 'android'
+            keyAlias 'sonarpong'
+            keyPassword 'android'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.sideload
+        }
+        debug {
+            signingConfig signingConfigs.sideload
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.11.0'
+}
